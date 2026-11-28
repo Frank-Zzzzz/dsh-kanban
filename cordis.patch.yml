@@ -1,0 +1,4 @@
+- insert:
+    - id: kanban
+      name: '@frank-zzzzz/dsh-kanban'
+      config: {}

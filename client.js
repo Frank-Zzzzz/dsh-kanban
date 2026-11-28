@@ -1,0 +1,1337 @@
+window.__ModuleLoader__.load({
+  id: '@frank-zzzzz/dsh-kanban',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+    const { useState, useEffect, useRef } = React;
+
+    const PANEL_ID = 'kanban';
+    const STORAGE_KEY = 'dsh-kanban-state-v1';
+    const LOCALE_NS = '@frank-zzzzz/dsh-kanban';
+
+    const zh = {
+      panel: '看板', title: '我的看板', dimension: '分组依据',
+      status: '状态', priority: '优先级', project: '项目',
+      todo: '待办', doing: '进行中', done: '已完成',
+      high: '高', medium: '中', low: '低',
+      cardTitle: '标题', description: '描述', delete: '删除',
+      edit: '编辑', emptyCol: '暂无卡片', noMatch: '无匹配卡片',
+      loading: '加载中…', untitled: '无标题卡片', ungrouped: '未分组',
+      hint: '拖动卡片，或选中卡片后按 Ctrl+方向键调整顺序与归属；拖动列标题调整列顺序。',
+      confirmDelete: '确定删除这张卡片？', addProject: '项目名', add: '添加',
+      search: '搜索卡片…', clearSearch: '清除搜索',
+      owner: '相关人', due: '提交时间', note: '备注',
+      fields: '卡片详情', close: '关闭', items: '项',
+      undo: '撤销', saveError: '保存失败，请检查浏览器存储设置',
+      updated: '更新于', more: '更多信息',
+      tabDesc: '按状态、优先级或项目分组管理待办卡片',
+      addColumn: '添加列', newColumn: '新列', rename: '重命名', deleteColumn: '删除列',
+      confirmDeleteColumn: '删除这一列？其中卡片会移动到第一列。',
+      addBoard: '新建看板', newBoard: '新看板', renameBoard: '重命名看板', deleteBoard: '删除看板',
+      confirmDeleteBoard: '删除这个看板及其所有卡片？',
+      boardMenu: '看板操作', cardMenu: '卡片操作', openCard: '打开详情',
+      duplicate: '创建副本', insertAbove: '在上方插入卡片', insertBelow: '在下方插入卡片',
+      removeCard: '移除卡片', createCard: '添加卡片', cancel: '取消', choose: '请选择', copySuffix: '副本',
+    };
+    const en = {
+      panel: 'Kanban', title: 'My board', dimension: 'Group by',
+      status: 'Status', priority: 'Priority', project: 'Project',
+      todo: 'To do', doing: 'In progress', done: 'Done',
+      high: 'High', medium: 'Medium', low: 'Low',
+      cardTitle: 'Title', description: 'Description', delete: 'Delete',
+      edit: 'Edit', emptyCol: 'No cards', noMatch: 'No matching cards',
+      loading: 'Loading…', untitled: 'Untitled card', ungrouped: 'Ungrouped',
+      hint: 'Drag a card, or focus it and press Ctrl+arrows to reorder or regroup; drag a column header to reorder columns.',
+      confirmDelete: 'Delete this card?', addProject: 'Project name', add: 'Add',
+      search: 'Search cards…', clearSearch: 'Clear search',
+      owner: 'Assignee', due: 'Due date', note: 'Note',
+      fields: 'Card details', close: 'Close', items: 'items',
+      undo: 'Undo', saveError: 'Save failed — check browser storage settings',
+      updated: 'Updated', more: 'More',
+      tabDesc: 'Manage todos grouped by status, priority, or project',
+      addColumn: 'Add column', newColumn: 'New column', rename: 'Rename', deleteColumn: 'Delete column',
+      confirmDeleteColumn: 'Delete this column? Its cards move to the first column.',
+      addBoard: 'New board', newBoard: 'New board', renameBoard: 'Rename board', deleteBoard: 'Delete board',
+      confirmDeleteBoard: 'Delete this board and all its cards?',
+      boardMenu: 'Board actions', cardMenu: 'Card actions', openCard: 'Open details',
+      duplicate: 'Duplicate', insertAbove: 'Insert card above', insertBelow: 'Insert card below',
+      removeCard: 'Remove card', createCard: 'Add card', cancel: 'Cancel', choose: 'Select…', copySuffix: 'copy',
+    };
+
+    let dict = zh;
+    let _locale = null;
+    function t(key) { return dict[key] || zh[key] || key; }
+    function syncLocale(locale) {
+      try {
+        const active = locale && locale.getLocale ? locale.getLocale().active : '';
+        dict = !active ? zh : (/^zh/i.test(active) ? zh : en);
+      } catch (_) { dict = zh; }
+    }
+
+    const DIMS = {
+      status: { field: 'status', values: ['todo', 'doing', 'done'], labelKey: 'status' },
+      priority: { field: 'priority', values: ['high', 'medium', 'low'], labelKey: 'priority' },
+      project: { field: 'project', values: null, labelKey: 'project' },
+    };
+    const VALUE_LABEL = { todo: 'todo', doing: 'doing', done: 'done', high: 'high', medium: 'medium', low: 'low' };
+    const VALUE_COLOR = {
+      todo: '#e8a33d', doing: '#c9a227', done: '#3aa675',
+      high: '#e05252', medium: '#e8a33d', low: '#3aa675',
+    };
+    const PROJECT_COLORS = ['#5b8def', '#a05bd6', '#e06c9f', '#3aa6a6', '#d98e3a', '#7a9e3a'];
+    const DEFAULT_COLUMNS = ['todo', 'doing', 'done'];
+    const DEFAULT_BOARD_ID = 'board_default';
+
+    function defaultColumns() {
+      return DEFAULT_COLUMNS.map(function (id) { return { id: id, label: '', color: '' }; });
+    }
+    function boardLabel(board, index) {
+      if (board && board.title) return board.title;
+      return index === 0 ? t('title') : t('newBoard');
+    }
+    function readColumns(raw) {
+      const out = [];
+      const seen = Object.create(null);
+      function push(id, label, color) {
+        id = String(id || '').trim();
+        if (!id || seen[id]) return;
+        seen[id] = 1;
+        out.push({ id: id, label: String(label || ''), color: String(color || '') });
+      }
+      if (raw && Array.isArray(raw.columns)) {
+        raw.columns.forEach(function (c) {
+          if (c && typeof c === 'object') push(c.id, c.label, c.color);
+          else if (typeof c === 'string') push(c, '', '');
+        });
+      }
+      if (!out.length && raw && Array.isArray(raw.columnOrder && raw.columnOrder.status)) {
+        raw.columnOrder.status.forEach(function (id) { push(id, '', ''); });
+      }
+      if (!out.length) DEFAULT_COLUMNS.forEach(function (id) { push(id, '', ''); });
+      return out;
+    }
+    function readBoards(raw) {
+      const out = [];
+      const seen = Object.create(null);
+      function push(board) {
+        const id = String((board && board.id) || '').trim() || ('b_' + uid());
+        if (seen[id]) return;
+        seen[id] = 1;
+        out.push({ id: id, title: String((board && board.title) || ''), columns: readColumns(board) });
+      }
+      if (raw && Array.isArray(raw.boards)) raw.boards.forEach(function (b) { if (b && typeof b === 'object') push(b); });
+      if (!out.length) push({ id: DEFAULT_BOARD_ID, title: '', columns: readColumns(raw) });
+      return out;
+    }
+
+    function uid() {
+      return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+    }
+    function projectValues(cards) {
+      const seen = [];
+      cards.forEach(function (c) { if (c.project && seen.indexOf(c.project) < 0) seen.push(c.project); });
+      if (!seen.length || cards.some(function (c) { return !c.project; })) seen.push('');
+      return seen;
+    }
+    function defaultBoard() {
+      return { id: DEFAULT_BOARD_ID, title: '', columns: defaultColumns() };
+    }
+    function defaultState() {
+      return {
+        boards: [defaultBoard()],
+        activeBoardId: DEFAULT_BOARD_ID,
+        cards: [],
+        cardOrder: [],
+        dimension: 'status',
+        columnOrder: { priority: ['high', 'medium', 'low'], project: [] },
+      };
+    }
+
+    function normalize(raw) {
+      const base = defaultState();
+      if (!raw || typeof raw !== 'object') return base;
+      const boards = readBoards(raw);
+      const boardIds = boards.map(function (b) { return b.id; });
+      const seen = Object.create(null);
+      const cards = [];
+      const source = Array.isArray(raw.cards) ? raw.cards : [];
+      source.forEach(function (c) {
+        if (!c || typeof c !== 'object') return;
+        const id = String(c.id || uid());
+        if (seen[id]) return;
+        seen[id] = 1;
+        const boardId = boardIds.indexOf(c.boardId) >= 0 ? c.boardId : boardIds[0];
+        const columnIds = boards[boardIds.indexOf(boardId)].columns.map(function (x) { return x.id; });
+        cards.push({
+          id: id,
+          boardId: boardId,
+          title: String(c.title || ''),
+          description: String(c.description || ''),
+          status: columnIds.indexOf(c.status) >= 0 ? c.status : columnIds[0],
+          priority: DIMS.priority.values.indexOf(c.priority) >= 0 ? c.priority : '',
+          project: String(c.project || ''),
+          owner: String(c.owner || ''),
+          due: String(c.due || ''),
+          note: String(c.note || ''),
+          updatedAt: String(c.updatedAt || ''),
+        });
+      });
+      const ids = cards.map(function (c) { return c.id; });
+      const orderSeen = Object.create(null);
+      const cardOrder = (Array.isArray(raw.cardOrder) ? raw.cardOrder : ids).filter(function (id) {
+        if (ids.indexOf(id) < 0 || orderSeen[id]) return false;
+        orderSeen[id] = 1;
+        return true;
+      });
+      ids.forEach(function (id) { if (cardOrder.indexOf(id) < 0) cardOrder.push(id); });
+      const dimension = Object.prototype.hasOwnProperty.call(DIMS, raw.dimension) ? raw.dimension : 'status';
+      const columnOrder = {};
+      Object.keys(DIMS).forEach(function (dim) {
+        if (dim === 'status') return;
+        const vals = DIMS[dim].values || projectValues(cards);
+        const saved = raw.columnOrder && Array.isArray(raw.columnOrder[dim]) ? raw.columnOrder[dim] : [];
+        const valSeen = Object.create(null);
+        const order = saved.filter(function (v) {
+          if (vals.indexOf(v) < 0 || valSeen[v]) return false;
+          valSeen[v] = 1;
+          return true;
+        });
+        vals.forEach(function (v) { if (order.indexOf(v) < 0) order.push(v); });
+        columnOrder[dim] = order;
+      });
+      const activeBoardId = boardIds.indexOf(raw.activeBoardId) >= 0 ? raw.activeBoardId : boardIds[0];
+      return { boards: boards, activeBoardId: activeBoardId, cards: cards, cardOrder: cardOrder, dimension: dimension, columnOrder: columnOrder };
+    }
+
+    function loadState() {
+      try {
+        const rawText = window.localStorage.getItem(STORAGE_KEY);
+        return normalize(rawText ? JSON.parse(rawText) : null);
+      } catch (_) {
+        return defaultState();
+      }
+    }
+
+    function saveState(state) {
+      try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); return true; }
+      catch (e) { if (window.console) console.error('kanban save failed', e); return false; }
+    }
+
+    function textOn(hex) {
+      const n = parseInt(String(hex).slice(1), 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.72 ? '#151515' : '#ffffff';
+    }
+
+    const CSS = [
+      '.kb-root{display:flex;flex-direction:column;height:100%;box-sizing:border-box;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:inherit;overflow:hidden;position:relative}',
+      '.kb-root :focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.kb-top{display:flex;align-items:center;gap:14px;padding:14px 18px 10px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.kb-boards{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}',
+      '.kb-boards::-webkit-scrollbar{display:none}',
+      '.kb-board-tab{display:flex;align-items:center;gap:4px;padding:5px 9px;border-radius:7px;font-size:13px;color:var(--dsw-alias-label-secondary);cursor:pointer;white-space:nowrap;border:1px solid transparent;max-width:220px}',
+      '.kb-board-tab:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.kb-board-tab.active{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent);color:var(--dsw-alias-label-primary);font-weight:600}',
+      '.kb-board-label{overflow:hidden;text-overflow:ellipsis}',
+      '.kb-board-more{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:13px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer;opacity:0;transition:opacity .12s}',
+      '.kb-board-tab:hover .kb-board-more,.kb-board-tab.active .kb-board-more,.kb-board-more:focus-visible{opacity:1}',
+      '.kb-board-more:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.kb-menu{position:fixed;z-index:40;min-width:172px;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 10px 28px rgba(0,0,0,.45)}',
+      '.kb-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;font-family:inherit;text-align:left;cursor:pointer;white-space:nowrap}',
+      '.kb-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.kb-menu-item.danger{color:#e05252}',
+      '.kb-menu-sep{height:1px;margin:4px 6px;background:var(--dsw-alias-border-l1)}',
+      '.kb-board-input{font-size:13px;font-weight:600;padding:4px 8px;border-radius:7px;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;width:130px}',
+      '.kb-board-add{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:14px;line-height:1;cursor:pointer;font-family:inherit}',
+      '.kb-board-add:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover)}',
+      '.kb-search{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:4px 8px}',
+      '.kb-search input{border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;width:150px;font-family:inherit}',
+      '.kb-search input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.kb-search input::placeholder{color:var(--dsw-alias-label-dimmed)}',
+      '.kb-search .kb-icon{flex:none;color:var(--dsw-alias-label-dimmed)}',
+      '.kb-toolbar{display:flex;align-items:center;gap:10px;padding:8px 18px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.kb-tool{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dsw-alias-label-secondary);background:transparent;border:none;padding:4px 8px;border-radius:5px;font-family:inherit}',
+      '.kb-tool:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.kb-saveerr{color:#e05252;font-size:12px}',
+      '.kb-main{display:flex;flex:1;min-height:0;position:relative}',
+      '.kb-board-wrap{flex:1;overflow:auto;padding:12px 18px 18px;min-width:0}',
+      '.kb-board{display:flex;gap:12px;align-items:flex-start;min-height:100%}',
+      '.kb-col{flex:0 0 258px;min-width:220px;display:flex;flex-direction:column;max-height:100%}',
+      '.kb-col.colbody-over .kb-col-body{outline:2px dashed color-mix(in srgb,var(--dsw-alias-brand-primary) 65%,transparent);outline-offset:-2px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1))}',
+      '.kb-col.kb-col-dragging{opacity:.5}',
+      '.kb-col.kb-col-dragging .kb-col-head{cursor:grabbing}',
+      '.kb-col.kb-col-dragging .kb-col-head:hover .kb-col-acts{opacity:0}',
+      '.kb-col.kb-col-ph{flex:0 0 14px;min-width:14px;min-height:120px;align-self:stretch;position:relative}',
+      '.kb-col.kb-col-ph::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;border-radius:2px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 88%,transparent)}',
+      '.kb-col-head{display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:grab;user-select:none;border-radius:6px 6px 0 0;background:var(--dsw-alias-bg-layer-1)}',
+      '.kb-badge{display:inline-flex;align-items:center;max-width:170px;overflow:hidden;text-overflow:ellipsis;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}',
+      '.kb-col-count{flex:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);white-space:nowrap;font-variant-numeric:tabular-nums}',
+      '.kb-col-acts{display:inline-flex;flex:none;margin-left:auto;gap:1px;opacity:0;transition:opacity .12s}',
+      '.kb-col-head:hover .kb-col-acts,.kb-col-acts:focus-within{opacity:1}',
+      '.kb-col-act{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:12px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer}',
+      '.kb-col-acts.has-more{opacity:1}',
+      '.kb-col-head:not(:hover) .kb-col-acts.has-more:not(:focus-within) .kb-col-act:not([aria-haspopup]){opacity:0}',
+      '.kb-col.kb-col-dragging .kb-col-acts.has-more{opacity:0}',
+      '.kb-col-acts.has-more .kb-col-act[aria-haspopup]{color:var(--dsw-alias-label-primary)}',
+      '.kb-col-act:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.kb-col-input{flex:1;min-width:0;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit}',
+      '.kb-col-ghost{flex:0 0 150px;min-width:150px}',
+      '.kb-col-add{width:100%;padding:10px 8px;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:8px;font-size:12px;font-family:inherit;cursor:pointer}',
+      '.kb-col-add:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}',
+      '.kb-col-body{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--dsw-alias-bg-layer-1);border-radius:0 0 8px 8px;min-height:80px}',
+      '.kb-card{position:relative;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);border-radius:6px;padding:8px 10px;cursor:grab;box-shadow:0 1px 2px rgba(0,0,0,.12);transition:border-color .12s,box-shadow .12s,background .12s,opacity .12s;user-select:none}',
+      '.kb-card.kb-anchor{animation:kb-anchor 1.4s ease-out}',
+      '@keyframes kb-anchor{0%{box-shadow:0 0 0 2px var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3)}100%{box-shadow:0 1px 2px rgba(0,0,0,.12);background:var(--dsw-alias-bg-layer-2)}}',
+      '.kb-card:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l1));box-shadow:0 2px 8px rgba(0,0,0,.18)}',
+      '.kb-card.selected{border-color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,var(--dsw-alias-bg-layer-2));box-shadow:0 0 0 1px var(--dsw-alias-brand-primary),0 2px 10px rgba(0,0,0,.22)}',
+      '.kb-card.selected:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,var(--dsw-alias-bg-layer-2))}',
+      '.kb-card.selected .kb-card-title{color:var(--dsw-alias-label-primary);font-weight:600}',
+      '.kb-card.kb-dragging{opacity:.4;cursor:grabbing;border-style:dashed}',
+      '.kb-card.drag-over-top::before,.kb-card.drag-over-bottom::after{content:"";position:absolute;left:-1px;right:-1px;height:3px;border-radius:3px;background:var(--dsw-alias-brand-primary);box-shadow:0 0 6px color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent)}',
+      '.kb-card.drag-over-top::before{top:-6px}',
+      '.kb-card.drag-over-bottom::after{bottom:-6px}',
+      '.kb-card:focus-visible{outline:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 70%,transparent);outline-offset:1px}',
+      '.kb-card.selected:focus-visible{outline-offset:2px}',
+      '.kb-card-title{font-size:13px;line-height:1.4;color:var(--dsw-alias-label-primary);word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+      '.kb-card.kb-filtered{opacity:.55;border-style:dashed}',
+      '.kb-card.kb-untitled:not(.selected) .kb-card-title{font-weight:550}',
+      '.kb-card-foot{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}',
+      '.kb-chip{font-size:11px;padding:1px 6px;border-radius:10px;white-space:nowrap}',
+      '.kb-chip-plain{font-size:11px;padding:1px 6px;border-radius:10px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);white-space:nowrap}',
+      '.kb-card-desc{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:4px;word-break:break-word;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+      '.kb-add{display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);border-color:color-mix(in srgb,var(--dsw-alias-label-primary) 35%,var(--dsw-alias-bg-layer-1));background:transparent;color:var(--dsw-alias-label-primary);border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;font-family:inherit;width:100%;justify-content:flex-start}',
+      '.kb-add:hover,.kb-add:focus-visible{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover)}',
+      '.kb-add-icon{display:grid;place-items:center;width:14px;height:14px;box-sizing:border-box;flex:none;border:1px solid currentColor;border-radius:50%;font-size:0}',
+      '.kb-add-icon::before,.kb-add-icon::after{content:"";grid-area:1/1;background:currentColor;border-radius:1px}',
+      '.kb-add-icon::before{width:6px;height:2px}',
+      '.kb-add-icon::after{width:2px;height:6px}',
+      '.kb-composer{display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--dsw-alias-brand-primary);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}',
+      '.kb-composer-input{width:100%;box-sizing:border-box;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.4;font-family:inherit;padding:2px;resize:none}',
+      '.kb-composer-input:focus{outline:none}',
+      '.kb-composer-input::placeholder{color:var(--dsw-alias-label-dimmed)}',
+      '.kb-composer-acts{display:flex;align-items:center;gap:6px}',
+      '.kb-composer-save{padding:5px 10px;font-size:12px}',
+      '.kb-empty{font-size:12px;color:var(--dsw-alias-label-secondary);text-align:center;padding:14px 4px;opacity:.9}',
+      '.kb-side{width:320px;flex:0 0 320px;max-width:45%;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow:auto;display:flex;flex-direction:column}',
+      '.kb-side-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--dsw-alias-border-l1);position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);z-index:1}',
+      '.kb-side-title{font-size:14px;font-weight:600;flex:1}',
+      '.kb-icon-btn{background:transparent;border:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:15px;padding:4px 8px;border-radius:5px;font-family:inherit}',
+      '.kb-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.kb-field{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.kb-field-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-dimmed)}',
+      '.kb-field-value{font-size:13px;color:var(--dsw-alias-label-primary);border:1px solid transparent;border-radius:5px;padding:5px 6px;min-height:32px;background:transparent;width:100%;box-sizing:border-box;font-family:inherit}',
+      '.kb-field-value:focus{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);outline:none}',
+      'textarea.kb-field-value{min-height:70px;resize:vertical}',
+      'select.kb-field-value{background:var(--dsw-alias-bg-base);cursor:pointer}',
+      '.kb-side-actions{display:flex;gap:8px;padding:14px;margin-top:auto}',
+      '.kb-side.overlay .kb-side-actions{flex-direction:column;align-items:flex-start}',
+      '.kb-side-delete{width:100%;box-sizing:border-box;border-top:1px solid var(--dsw-alias-border-l2);padding-top:10px;margin-top:4px}',
+      '.kb-btn{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;font-family:inherit}',
+      '.kb-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.kb-btn-primary{background:var(--dsw-alias-button-primary-fill);border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}',
+      '.kb-btn-primary:hover,.kb-btn-primary:focus-visible{background:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);border-color:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);box-shadow:0 2px 10px rgba(0,0,0,.35)}',
+      '.kb-btn-danger{color:#e05252;border-color:#e0525266;background:transparent}',
+      '.kb-select{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit}',
+      '.kb-icon{display:block;color:currentColor}',
+      '.kb-search-mark{background:rgba(232,163,61,.35);border-radius:2px}',
+      '.kb-detail-title{font-size:17px;font-weight:600;line-height:1.35;color:var(--dsw-alias-label-primary);border:1px solid transparent;border-radius:5px;padding:5px 6px;min-height:36px;background:transparent;width:calc(100% - 16px);box-sizing:border-box;font-family:inherit;margin:0 8px;padding-left:12px}',
+      '.kb-detail-title:hover{border-color:var(--dsw-alias-border-l2)}',
+      '.kb-detail-title:focus{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);outline:none}',
+      '.kb-detail-meta{font-size:11px;color:var(--dsw-alias-label-dimmed);padding:6px 14px 0}',
+      '.kb-static{font-size:13px;color:var(--dsw-alias-label-secondary);padding:5px 6px;min-height:32px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}',
+      '.kb-more{background:transparent;border:none;color:var(--dsw-alias-brand-primary);font-size:12px;cursor:pointer;padding:8px 14px;font-family:inherit;text-align:left}',
+      '.kb-more-body{border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.kb-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:9;cursor:pointer}',
+      '.kb-side.overlay{position:absolute;top:0;right:0;bottom:0;width:min(360px,92%);max-width:none;z-index:10;box-shadow:-8px 0 24px rgba(0,0,0,.35)}',
+      '@media(max-width:700px){.kb-side:not(.overlay){position:absolute;right:0;top:0;bottom:0;width:min(320px,92%);max-width:none;z-index:10;box-shadow:-4px 0 18px rgba(0,0,0,.35)}}',
+    ].join('\n');
+
+    function columnDef(v, cols) {
+      if (!Array.isArray(cols)) return null;
+      return cols.find(function (c) { return c.id === v; }) || null;
+    }
+    function valueLabel(v, dim, cols) {
+      if (dim === 'project') return v === '' ? t('ungrouped') : v;
+      if (v === '') return t('ungrouped');
+      const def = dim === 'status' ? columnDef(v, cols) : null;
+      if (def) return def.label || (VALUE_LABEL[v] ? t(VALUE_LABEL[v]) : t('newColumn'));
+      return VALUE_LABEL[v] ? t(VALUE_LABEL[v]) : v;
+    }
+    function columnColor(v, dim, cols) {
+      if (dim === 'project') return PROJECT_COLORS[Math.abs(String(v).split('').reduce(function (a, c) { return a + c.charCodeAt(0); }, 0)) % PROJECT_COLORS.length];
+      const def = dim === 'status' ? columnDef(v, cols) : null;
+      if (def && def.color) return def.color;
+      return VALUE_COLOR[v] || '#6b7785';
+    }
+    function highlight(text, q) {
+      const s = String(text);
+      if (!q) return s;
+      const needle = String(q).toLowerCase();
+      const lower = s.toLowerCase();
+      const out = [];
+      let from = 0, i = lower.indexOf(needle);
+      while (i >= 0) {
+        if (i > from) out.push(s.slice(from, i));
+        out.push(h('mark', { key: 'm' + i, className: 'kb-search-mark' }, s.slice(i, i + needle.length)));
+        from = i + needle.length;
+        i = lower.indexOf(needle, from);
+      }
+      if (from < s.length) out.push(s.slice(from));
+      return out.length ? out : s;
+    }
+
+    function KanbanPanel() {
+      const [state, setState] = useState(null);
+      const [selectedId, setSelectedId] = useState(null);
+      const [query, setQuery] = useState('');
+      const [dragOver, setDragOver] = useState(null);
+      const [localeTick, setLocaleTick] = useState(0);
+      const [canUndo, setCanUndo] = useState(false);
+      const [saveError, setSaveError] = useState(false);
+      const [anchor, setAnchor] = useState(null);
+      const [newCardId, setNewCardId] = useState(null);
+      const [showMore, setShowMore] = useState(false);
+      const [narrow, setNarrow] = useState(false);
+      const [colEdit, setColEdit] = useState(null);
+      const [boardEdit, setBoardEdit] = useState(null);
+      const [menu, setMenu] = useState(null);
+      const [composer, setComposer] = useState(null);
+      const [draggingId, setDraggingId] = useState(null);
+      const [draggingCol, setDraggingCol] = useState(null);
+      const dragRef = useRef(null);
+      const undoRef = useRef(null);
+      const rootRef = useRef(null);
+
+      useEffect(function () {
+        setState(loadState());
+      }, []);
+
+      useEffect(function () {
+        if (!_locale || !_locale.subscribe) return;
+        return _locale.subscribe(function () {
+          syncLocale(_locale);
+          setLocaleTick(function (n) { return n + 1; });
+        });
+      }, []);
+      void localeTick;
+
+      useEffect(function () {
+        if (!anchor || typeof requestAnimationFrame !== 'function') return;
+        const id = anchor.id;
+        requestAnimationFrame(function () {
+          const el = rootRef.current && rootRef.current.querySelector('[data-card-id="' + id + '"]');
+          if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus(); }
+        });
+      }, [anchor]);
+
+      useEffect(function () {
+        if (typeof window.matchMedia !== 'function') return;
+        const mq = window.matchMedia('(max-width:700px)');
+        const fn = function () { setNarrow(!!mq.matches); };
+        fn();
+        if (mq.addEventListener) { mq.addEventListener('change', fn); return function () { mq.removeEventListener('change', fn); }; }
+      }, []);
+
+      useEffect(function () {
+        if (typeof window.addEventListener !== 'function') return;
+        const clear = function () { dragRef.current = null; setDragOver(null); setDraggingId(null); setDraggingCol(null); };
+        window.addEventListener('dragend', clear);
+        window.addEventListener('drop', clear);
+        return function () {
+          window.removeEventListener('dragend', clear);
+          window.removeEventListener('drop', clear);
+        };
+      }, []);
+
+      useEffect(function () {
+        if (!menu || typeof document.addEventListener !== 'function') return;
+        const down = function (e) {
+          const el = e.target;
+          if (el && el.closest && el.closest('.kb-menu')) return;
+          setMenu(null);
+        };
+        const key = function (e) { if (e.key === 'Escape') setMenu(null); };
+        document.addEventListener('mousedown', down);
+        document.addEventListener('keydown', key);
+        return function () {
+          document.removeEventListener('mousedown', down);
+          document.removeEventListener('keydown', key);
+        };
+      }, [menu]);
+
+      function commit(next, recordUndo) {
+        if (recordUndo !== false) { undoRef.current = state; setCanUndo(true); }
+        setState(next);
+        setSaveError(!saveState(next));
+      }
+      function undo() {
+        if (!undoRef.current) return;
+        const prev = undoRef.current;
+        undoRef.current = null;
+        setCanUndo(false);
+        setState(prev);
+        if (!saveState(prev)) setSaveError(true);
+        else setSaveError(false);
+      }
+
+      const dim = state && Object.prototype.hasOwnProperty.call(DIMS, state.dimension) ? state.dimension : 'status';
+      const dimDef = DIMS[dim];
+      const field = dimDef.field;
+      const boards = state && Array.isArray(state.boards) && state.boards.length ? state.boards : [defaultBoard()];
+      const activeId = state && boards.some(function (b) { return b.id === state.activeBoardId; })
+        ? state.activeBoardId
+        : boards[0].id;
+      const board = boards.find(function (b) { return b.id === activeId; }) || boards[0];
+      const colDefs = Array.isArray(board.columns) ? board.columns : defaultColumns();
+      const colIds = colDefs.map(function (c) { return c.id; });
+      const baseValues = dim === 'status' ? colIds : (dimDef.values || projectValues(state ? state.cards : []));
+      const hasBlank = dim === 'priority' && ((composer && composer.value === '') || (!!state && state.cards.some(function (c) {
+        return c.boardId === board.id && !c.priority;
+      })));
+      const values = hasBlank ? baseValues.concat(['']) : baseValues;
+      const columns = dim === 'status'
+        ? colIds.slice()
+        : (state && state.columnOrder && Array.isArray(state.columnOrder[dim]) ? state.columnOrder[dim].slice() : []);
+      values.forEach(function (v) { if (columns.indexOf(v) < 0) columns.push(v); });
+
+      function cardsOf(value) {
+        if (!state) return [];
+        return state.cardOrder.map(function (id) {
+          return state.cards.find(function (c) { return c.id === id; });
+        }).filter(function (c) {
+          if (!c || c.boardId !== board.id || c[field] !== value) return false;
+          if (!query || c.id === newCardId) return true;
+          return (c.title + ' ' + c.description + ' ' + c.project + ' ' + c.owner + ' ' + c.due).toLowerCase().indexOf(query.toLowerCase()) >= 0;
+        });
+      }
+      function totalOf(value) {
+        if (!state) return 0;
+        return state.cardOrder.filter(function (id) {
+          const c = state.cards.find(function (x) { return x.id === id; });
+          return c && c.boardId === board.id && c[field] === value;
+        }).length;
+      }
+      function anyMatch() {
+        if (!state || !query) return true;
+        return state.cards.some(function (c) {
+          if (c.boardId !== board.id) return false;
+          if (c.id === newCardId) return true;
+          return (c.title + ' ' + c.description + ' ' + c.project + ' ' + c.owner + ' ' + c.due).toLowerCase().indexOf(query.toLowerCase()) >= 0;
+        });
+      }
+
+      const selected = state && selectedId ? state.cards.find(function (c) { return c.id === selectedId; }) : null;
+
+      function closeEditor() {
+        if (selected) {
+          const anchorId = selected.id;
+          if (!String(selected.title || '').trim()) {
+            commit(normalize(Object.assign({}, state, {
+              cards: state.cards.filter(function (c) { return c.id !== anchorId; }),
+              cardOrder: state.cardOrder.filter(function (id) { return id !== anchorId; }),
+            })), false);
+            setAnchor(null);
+          } else {
+            setAnchor({ id: anchorId, n: Date.now() });
+          }
+        }
+        setSelectedId(null);
+        setShowMore(false);
+        setNewCardId(null);
+      }
+      function openComposer(value, beforeId) {
+        setComposer({ value: value, text: '', beforeId: beforeId || null });
+        setSelectedId(null);
+        setShowMore(false);
+      }
+      function cancelComposer() {
+        setComposer(null);
+      }
+      function commitComposer() {
+        if (!composer) return;
+        const title = String(composer.text || '').trim();
+        if (!title) return;
+        const clean = {
+          id: uid(), boardId: board.id, title: title, description: '',
+          status: dim === 'status' ? composer.value : colIds[0],
+          priority: dim === 'priority' ? composer.value : '',
+          project: dim === 'project' ? composer.value : '',
+          owner: '', due: '', note: '', updatedAt: new Date().toISOString(),
+        };
+        const nextOrder = state.cardOrder.slice();
+        const at = composer.beforeId ? nextOrder.indexOf(composer.beforeId) : -1;
+        if (at >= 0) nextOrder.splice(at, 0, clean.id);
+        else nextOrder.push(clean.id);
+        commit(normalize(Object.assign({}, state, {
+          cards: state.cards.concat([clean]),
+          cardOrder: nextOrder,
+        })));
+        setComposer(null);
+        setAnchor({ id: clean.id, n: Date.now() });
+        setNewCardId(clean.id);
+      }
+      function siblingAfter(card) {
+        const siblings = state.cardOrder.map(function (id) {
+          return state.cards.find(function (c) { return c.id === id; });
+        }).filter(function (c) { return c && c.boardId === card.boardId && c[field] === card[field]; });
+        const at = siblings.findIndex(function (c) { return c.id === card.id; });
+        return at >= 0 && siblings[at + 1] ? siblings[at + 1].id : null;
+      }
+      function duplicateCard(id) {
+        const src = state.cards.find(function (c) { return c.id === id; });
+        if (!src) return;
+        const copy = Object.assign({}, src, {
+          id: uid(),
+          title: (src.title || t('untitled')) + ' ' + t('copySuffix'),
+          updatedAt: new Date().toISOString(),
+        });
+        const nextOrder = state.cardOrder.slice();
+        const at = nextOrder.indexOf(id);
+        nextOrder.splice(at < 0 ? nextOrder.length : at + 1, 0, copy.id);
+        commit(normalize(Object.assign({}, state, {
+          cards: state.cards.concat([copy]),
+          cardOrder: nextOrder,
+        })));
+        setAnchor({ id: copy.id, n: Date.now() });
+      }
+      function removeCard(id) {
+        if (typeof window.confirm !== 'function' || !window.confirm(t('confirmDelete'))) return;
+        commit(normalize(Object.assign({}, state, {
+          cards: state.cards.filter(function (c) { return c.id !== id; }),
+          cardOrder: state.cardOrder.filter(function (cid) { return cid !== id; }),
+        })));
+        if (selectedId === id) { setSelectedId(null); setShowMore(false); }
+      }
+      function duplicateBoard(id) {
+        const src = boards.find(function (b) { return b.id === id; });
+        if (!src) return;
+        const newId = 'board_' + uid();
+        const copies = state.cards.filter(function (c) { return c.boardId === id; }).map(function (c) {
+          return Object.assign({}, c, { id: uid(), boardId: newId, updatedAt: new Date().toISOString() });
+        });
+        const boardCopy = {
+          id: newId,
+          title: (src.title || boardLabel(src, boards.indexOf(src))) + ' ' + t('copySuffix'),
+          columns: (src.columns || defaultColumns()).map(function (c) { return Object.assign({}, c); }),
+        };
+        commit(normalize(Object.assign({}, state, {
+          boards: state.boards.concat([boardCopy]),
+          activeBoardId: newId,
+          cards: state.cards.concat(copies),
+          cardOrder: state.cardOrder.concat(copies.map(function (c) { return c.id; })),
+        })));
+        setSelectedId(null);
+        setShowMore(false);
+      }
+      function openMenu(type, id, x, y) {
+        const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 0;
+        const vh = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 0;
+        setMenu({
+          type: type, id: id,
+          x: vw ? Math.max(8, Math.min(x || 0, vw - 190)) : (x || 0),
+          y: vh ? Math.max(8, Math.min(y || 0, vh - 240)) : (y || 0),
+        });
+      }
+      function menuItems() {
+        if (!menu) return [];
+        if (menu.type === 'board') {
+          const items = [
+            { label: t('renameBoard'), run: function () { startBoardEdit(menu.id); } },
+            { label: t('duplicate'), run: function () { duplicateBoard(menu.id); } },
+          ];
+          if (boards.length > 1) items.push({ sep: true }, { label: t('deleteBoard'), danger: true, run: function () { removeBoard(menu.id); } });
+          return items;
+        }
+        if (menu.type === 'column') {
+          return colDefs.length > 1 && colIds.indexOf(menu.id) >= 0
+            ? [{ label: t('deleteColumn'), danger: true, run: function () { removeColumn(menu.id); } }]
+            : [];
+        }
+        const card = state.cards.find(function (c) { return c.id === menu.id; });
+        if (!card) return [];
+        return [
+          { label: t('openCard'), run: function () { setSelectedId(card.id); setShowMore(false); } },
+          { label: t('duplicate'), run: function () { duplicateCard(card.id); } },
+          { sep: true },
+          { label: t('insertAbove'), run: function () { openComposer(card[field], card.id); } },
+          { label: t('insertBelow'), run: function () { openComposer(card[field], siblingAfter(card)); } },
+          { sep: true },
+          { label: t('removeCard'), danger: true, run: function () { removeCard(card.id); } },
+        ];
+      }
+      function updateSelected(patch, recordUndo) {
+        if (!selected) return;
+        commit(normalize(Object.assign({}, state, {
+          cards: state.cards.map(function (c) { return c.id === selected.id ? Object.assign({}, c, patch, { updatedAt: new Date().toISOString() }) : c; }),
+        })), recordUndo === true);
+      }
+      function deleteSelected() {
+        if (selected) removeCard(selected.id);
+      }
+
+      function startColumnEdit(value) {
+        const def = columnDef(value, colDefs);
+        setColEdit({ id: value, draft: def ? def.label : '' });
+      }
+      function withColumns(nextCols) {
+        return Object.assign({}, state, {
+          boards: boards.map(function (b) {
+            return b.id === board.id ? Object.assign({}, b, { columns: nextCols }) : b;
+          }),
+        });
+      }
+      function addColumn() {
+        if (!state) return;
+        const id = 'col_' + uid();
+        const nextCols = colDefs.concat([{ id: id, label: '', color: PROJECT_COLORS[colDefs.length % PROJECT_COLORS.length] }]);
+        commit(normalize(withColumns(nextCols)));
+        setColEdit({ id: id, draft: '' });
+      }
+      function commitColumnLabel(id, draft) {
+        if (!colEdit || colEdit.id !== id) return;
+        const label = String(draft || '').trim();
+        const nextCols = colDefs.map(function (c) {
+          if (c.id !== id) return c;
+          return Object.assign({}, c, { label: label || (VALUE_LABEL[id] ? '' : t('newColumn')) });
+        });
+        setColEdit(null);
+        commit(normalize(withColumns(nextCols)));
+      }
+      function removeColumn(value) {
+        if (!state || colDefs.length <= 1 || colIds.indexOf(value) < 0) return;
+        if (typeof window.confirm !== 'function' || !window.confirm(t('confirmDeleteColumn'))) return;
+        const rest = colDefs.filter(function (c) { return c.id !== value; });
+        const fallback = rest[0].id;
+        commit(normalize(Object.assign({}, withColumns(rest), {
+          cards: state.cards.map(function (c) {
+            return c.boardId === board.id && c.status === value ? Object.assign({}, c, { status: fallback, updatedAt: new Date().toISOString() }) : c;
+          }),
+        })));
+        if (colEdit && colEdit.id === value) setColEdit(null);
+      }
+      function moveColumn(srcValue, targetValue) {
+        const moved = columnDef(srcValue, colDefs);
+        if (!moved) return;
+        const rest = colDefs.filter(function (c) { return c.id !== srcValue; });
+        const ti = rest.findIndex(function (c) { return c.id === targetValue; });
+        rest.splice(ti >= 0 ? ti : rest.length, 0, moved);
+        commit(normalize(withColumns(rest)));
+      }
+
+      function setActiveBoard(id) {
+        if (!state || !id || id === board.id) return;
+        const sel = selectedId ? state.cards.find(function (c) { return c.id === selectedId; }) : null;
+        if (sel && sel.boardId !== id) { setSelectedId(null); setShowMore(false); }
+        setBoardEdit(null);
+        setColEdit(null);
+        setComposer(null);
+        setMenu(null);
+        commit(Object.assign({}, state, { activeBoardId: id }), false);
+      }
+      function startBoardEdit(id) {
+        const b = boards.find(function (x) { return x.id === id; });
+        setBoardEdit({ id: id, draft: b ? b.title : '' });
+      }
+      function commitBoardTitle(id, draft) {
+        if (!boardEdit || boardEdit.id !== id) return;
+        const title = String(draft || '').trim();
+        setBoardEdit(null);
+        commit(normalize(Object.assign({}, state, {
+          boards: boards.map(function (b) { return b.id === id ? Object.assign({}, b, { title: title }) : b; }),
+        })));
+      }
+      function addBoard() {
+        if (!state) return;
+        const id = 'b_' + uid();
+        commit(normalize(Object.assign({}, state, {
+          boards: boards.concat([{ id: id, title: '', columns: defaultColumns() }]),
+          activeBoardId: id,
+        })));
+        setBoardEdit({ id: id, draft: '' });
+      }
+      function removeBoard(id) {
+        if (!state || boards.length <= 1) return;
+        if (window.confirm && !window.confirm(t('confirmDeleteBoard'))) return;
+        const rest = boards.filter(function (b) { return b.id !== id; });
+        const drop = Object.create(null);
+        state.cards.forEach(function (c) { if (c.boardId === id) drop[c.id] = 1; });
+        commit(normalize(Object.assign({}, state, {
+          boards: rest,
+          activeBoardId: id === board.id ? rest[0].id : board.id,
+          cards: state.cards.filter(function (c) { return !drop[c.id]; }),
+          cardOrder: state.cardOrder.filter(function (cid) { return !drop[cid]; }),
+        })));
+        if (boardEdit && boardEdit.id === id) setBoardEdit(null);
+        if (selectedId && drop[selectedId]) { setSelectedId(null); setShowMore(false); }
+      }
+
+      function applyMove(srcId, value, targetId, insertAfter, append) {
+        const next = Object.assign({}, state, {
+          cards: state.cards.map(function (c) { return Object.assign({}, c); }),
+          cardOrder: state.cardOrder.slice(),
+        });
+        const card = next.cards.find(function (c) { return c.id === srcId; });
+        if (!card) return;
+        card[field] = value;
+        next.cardOrder = next.cardOrder.filter(function (id) { return id !== srcId; });
+        if (targetId) {
+          const ti = next.cardOrder.indexOf(targetId);
+          if (ti >= 0) next.cardOrder.splice(ti + (insertAfter ? 1 : 0), 0, srcId);
+          else next.cardOrder.push(srcId);
+        } else if (append) next.cardOrder.push(srcId);
+        else next.cardOrder.unshift(srcId);
+        commit(next);
+      }
+      function onCardDragStart(e, card) {
+        dragRef.current = { type: 'card', id: card.id, half: 'top' };
+        setDragOver(null);
+        setDraggingId(card.id);
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', card.id); } catch (_) {}
+      }
+      function blankDragImage(e) {
+        if (!e.dataTransfer || typeof e.dataTransfer.setDragImage !== 'function') return;
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+        const node = document.createElement('div');
+        node.style.cssText = 'position:fixed;top:-1000px;left:-1000px;width:1px;height:1px;opacity:0;pointer-events:none';
+        if (document.body) document.body.appendChild(node);
+        try { e.dataTransfer.setDragImage(node, 0, 0); } catch (_) {}
+        setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 0);
+      }
+      function columnDragImage(e) {
+        const dt = e.dataTransfer;
+        if (!dt || typeof dt.setDragImage !== 'function') return;
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return;
+        let colEl = null;
+        try { if (e.currentTarget && typeof e.currentTarget.closest === 'function') colEl = e.currentTarget.closest('.kb-col'); } catch (_) {}
+        if (!colEl || typeof colEl.cloneNode !== 'function') { blankDragImage(e); return; }
+        const rect = typeof colEl.getBoundingClientRect === 'function' ? colEl.getBoundingClientRect() : { left: 0, top: 0, width: 258, height: 300 };
+        const ghost = colEl.cloneNode(true);
+        if (ghost.classList && ghost.classList.remove) ghost.classList.remove('kb-col-dragging');
+        ghost.style.position = 'fixed';
+        ghost.style.left = '0';
+        ghost.style.top = '-10000px';
+        ghost.style.margin = '0';
+        ghost.style.pointerEvents = 'none';
+        ghost.style.opacity = '1';
+        ghost.style.width = Math.round(rect.width) + 'px';
+        ghost.style.height = Math.round(rect.height) + 'px';
+        ghost.style.overflow = 'hidden';
+        document.body.appendChild(ghost);
+        const dx = Math.max(20, Math.min(rect.width - 12, (e.clientX || 0) - rect.left));
+        const dy = Math.max(12, Math.min(rect.height - 12, (e.clientY || 0) - rect.top));
+        try { dt.setDragImage(ghost, dx, dy); } catch (_) {}
+        setTimeout(function () { if (ghost.parentNode) ghost.parentNode.removeChild(ghost); }, 0);
+      }
+      function onColDragStart(e, value) {
+        dragRef.current = { type: 'column', value: value };
+        setDragOver(null);
+        setDraggingCol(value);
+        columnDragImage(e);
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', value); } catch (_) {}
+      }
+      function onDragEnd() { dragRef.current = null; setDragOver(null); setDraggingId(null); setDraggingCol(null); }
+      function allowDrop(e) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; }
+
+      function onCardDrop(e, targetCard, columnValue) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOver(null);
+        setDraggingId(null);
+        setDraggingCol(null);
+        const src = dragRef.current;
+        dragRef.current = null;
+        if (!src || src.type !== 'card' || src.id === targetCard.id) return;
+        applyMove(src.id, columnValue, targetCard.id, src.half === 'bottom', false);
+      }
+      function onColBodyDrop(e, columnValue) {
+        e.preventDefault();
+        setDragOver(null);
+        setDraggingId(null);
+        setDraggingCol(null);
+        const src = dragRef.current;
+        dragRef.current = null;
+        if (!src || src.type !== 'card') return;
+        const card = state.cards.find(function (c) { return c.id === src.id; });
+        if (!card || card[field] === columnValue) return;
+        applyMove(src.id, columnValue, null, false, true);
+      }
+      function onColDrop(e, columnValue) {
+        e.preventDefault();
+        e.stopPropagation();
+        const src = dragRef.current;
+        if (src && src.type === 'card') { onColBodyDrop(e, columnValue); return; }
+        if (!src || src.type !== 'column' || src.value === columnValue) return;
+        setDragOver(null);
+        dragRef.current = null;
+        if (dim === 'status') { moveColumn(src.value, columnValue); return; }
+        const next = Object.assign({}, state, { columnOrder: Object.assign({}, state.columnOrder) });
+        const order = next.columnOrder[dim].filter(function (v) { return v !== src.value; });
+        const ti = order.indexOf(columnValue);
+        if (ti >= 0) order.splice(ti, 0, src.value);
+        else order.push(src.value);
+        next.columnOrder[dim] = order;
+        commit(next);
+      }
+      function onCardKeyDown(e, card, value, list) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setSelectedId(card.id);
+          return;
+        }
+        if (!e.ctrlKey && !e.metaKey) return;
+        const ci = columns.indexOf(value);
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const ni = e.key === 'ArrowLeft' ? ci - 1 : ci + 1;
+          if (ni < 0 || ni >= columns.length) return;
+          e.preventDefault();
+          applyMove(card.id, columns[ni], null, false, true);
+          setAnchor({ id: card.id, n: Date.now() });
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          const i = list.findIndex(function (c) { return c.id === card.id; });
+          const ni = i + (e.key === 'ArrowUp' ? -1 : 1);
+          if (ni < 0 || ni >= list.length) return;
+          e.preventDefault();
+          const before = e.key === 'ArrowUp';
+          applyMove(card.id, value, before ? list[ni].id : list[ni].id, !before, false);
+          setAnchor({ id: card.id, n: Date.now() });
+        }
+      }
+      function setDim(nextDim) {
+        setComposer(null);
+        setMenu(null);
+        commit(Object.assign({}, state, { dimension: nextDim }));
+        setSelectedId(null);
+      }
+
+      function fieldRow(label, control) {
+        return h('div', { className: 'kb-field' },
+          h('div', { className: 'kb-field-label' }, label), control);
+      }
+      function textInput(prop, placeholder) {
+        return h('input', {
+          className: 'kb-field-value', value: selected[prop] || '', placeholder: placeholder || '',
+          onChange: function (e) { const p = {}; p[prop] = e.target.value; updateSelected(p); },
+        });
+      }
+      function selectInput(prop, opts, allowEmpty) {
+        const list = opts.map(function (v) { return h('option', { key: v, value: v }, valueLabel(v, prop, colDefs)); });
+        if (allowEmpty) list.unshift(h('option', { key: '__none', value: '' }, t('choose')));
+        return h('select', {
+          className: 'kb-field-value', value: selected[prop] || '',
+          onChange: function (e) { const p = {}; p[prop] = e.target.value; updateSelected(p, true); },
+        }, list);
+      }
+      function composerNode() {
+        if (!composer) return null;
+        return h('div', { className: 'kb-composer', key: 'composer' },
+          h('input', {
+            className: 'kb-composer-input', autoFocus: true, value: composer.text,
+            placeholder: t('cardTitle'), 'aria-label': t('cardTitle'),
+            onInput: function (e) { setComposer({ value: composer.value, text: e.target.value, beforeId: composer.beforeId }); },
+            onKeyDown: function (e) {
+              if (e.key === 'Enter') {
+                if (e.nativeEvent && e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.stopPropagation();
+                commitComposer();
+                return;
+              }
+              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelComposer(); return; }
+              e.stopPropagation();
+            },
+          }),
+          h('div', { className: 'kb-composer-acts' },
+            h('button', {
+              className: 'kb-btn kb-btn-primary kb-composer-save',
+              onClick: function (e) { e.stopPropagation(); commitComposer(); },
+            }, t('createCard')),
+            h('button', {
+              className: 'kb-icon-btn', title: t('cancel'), 'aria-label': t('cancel'),
+              onClick: function (e) { e.stopPropagation(); cancelComposer(); },
+            }, '✕'),
+          ),
+        );
+      }
+
+      if (!state) return h('div', { className: 'kb-root', role: 'status', 'aria-live': 'polite' }, h('style', null, CSS), h('div', null, t('loading')));
+
+      const side = selected ? h('div', { className: 'kb-side' + (narrow ? ' overlay' : ''), role: 'region', 'aria-label': t('fields') },
+        h('div', { className: 'kb-side-head' },
+          h('span', { className: 'kb-side-title' }, t('fields')),
+          h('button', { className: 'kb-icon-btn', title: t('close'), 'aria-label': t('close'), onClick: closeEditor }, '✕'),
+        ),
+        h('input', {
+          className: 'kb-detail-title', value: selected.title || '', placeholder: t('cardTitle'), 'aria-label': t('cardTitle'),
+          onChange: function (e) { updateSelected({ title: e.target.value }); },
+        }),
+        selected.updatedAt ? h('div', { className: 'kb-detail-meta' }, t('updated') + (dict === en ? ': ' : '：') + selected.updatedAt) : null,
+        fieldRow(t('status'), selectInput('status', colIds)),
+        fieldRow(t('priority'), selectInput('priority', DIMS.priority.values, true)),
+        fieldRow(t('project'), textInput('project', t('addProject'))),
+        h('button', {
+          className: 'kb-more', 'aria-expanded': showMore ? 'true' : 'false',
+          onClick: function () { setShowMore(function (v) { return !v; }); },
+        }, (showMore ? '▾ ' : '▸ ') + t('more')),
+        showMore ? h('div', { className: 'kb-more-body' },
+          fieldRow(t('owner'), textInput('owner', t('owner'))),
+          fieldRow(t('due'), textInput('due', 'YYYY-MM-DD')),
+          fieldRow(t('description'), h('textarea', { className: 'kb-field-value', value: selected.description || '', placeholder: t('description'), onChange: function (e) { updateSelected({ description: e.target.value }); } })),
+          fieldRow(t('note'), h('textarea', { className: 'kb-field-value', value: selected.note || '', placeholder: t('note'), onChange: function (e) { updateSelected({ note: e.target.value }); } })),
+        ) : null,
+        h('div', { className: 'kb-side-actions' },
+          !narrow ? h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, t('delete')) : null,
+          h('button', { className: 'kb-btn', onClick: closeEditor }, t('close')),
+          narrow ? h('div', { className: 'kb-side-delete' },
+            h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, t('delete')),
+          ) : null,
+        ),
+      ) : null;
+
+      const showNoMatch = query && !composer && !anyMatch();
+      return h('div', { className: 'kb-root', ref: rootRef },
+        h('style', null, CSS),
+        selected && narrow ? h('div', { className: 'kb-backdrop', onClick: closeEditor, 'aria-hidden': 'true' }) : null,
+        menu ? h('div', {
+          className: 'kb-menu',
+          role: 'menu',
+          'aria-label': menu.type === 'board' ? t('boardMenu') : (menu.type === 'column' ? t('deleteColumn') : t('cardMenu')),
+          style: { left: menu.x + 'px', top: menu.y + 'px' },
+        }, menuItems().map(function (item, i) {
+          return item.sep
+            ? h('div', { key: 'sep' + i, className: 'kb-menu-sep' })
+            : h('button', {
+              key: 'item' + i, role: 'menuitem', type: 'button',
+              className: 'kb-menu-item' + (item.danger ? ' danger' : ''),
+              onClick: function () { setMenu(null); item.run(); },
+            }, item.label);
+        })) : null,
+        h('div', { className: 'kb-top' },
+          h('div', { className: 'kb-boards', role: 'tablist', 'aria-label': t('title') },
+            boards.map(function (b, i) {
+              const active = b.id === board.id;
+              if (boardEdit && boardEdit.id === b.id) {
+                return h('input', {
+                  key: b.id, className: 'kb-board-input', value: boardEdit.draft, autoFocus: true,
+                  'aria-label': t('renameBoard'), placeholder: t('newBoard'),
+                  onInput: function (e) { setBoardEdit({ id: b.id, draft: e.target.value }); },
+                  onKeyDown: function (e) {
+                    if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); return; }
+                    if (e.key === 'Escape') { e.preventDefault(); setBoardEdit(null); return; }
+                    e.stopPropagation();
+                  },
+                  onBlur: function (e) {
+                    const to = e.relatedTarget;
+                    if (to && to.closest && (to.closest('.kb-menu') || to.closest('.kb-board-more'))) return;
+                    commitBoardTitle(b.id, boardEdit.draft);
+                  },
+                });
+              }
+              return h('div', {
+                key: b.id,
+                className: 'kb-board-tab' + (active ? ' active' : ''),
+                role: 'tab', 'aria-selected': active, tabIndex: 0,
+                onClick: function () { setActiveBoard(b.id); },
+                onDoubleClick: function () { startBoardEdit(b.id); },
+                onKeyDown: function (e) {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveBoard(b.id); return; }
+                  if (e.key === 'F2') { e.preventDefault(); startBoardEdit(b.id); return; }
+                  e.stopPropagation();
+                },
+              },
+                h('span', { className: 'kb-board-label' }, boardLabel(b, i)),
+                active ? h('button', {
+                  className: 'kb-board-more',
+                  title: t('boardMenu'),
+                  'aria-label': t('boardMenu'),
+                  'aria-haspopup': 'menu',
+                  onClick: function (e) {
+                    e.stopPropagation();
+                    const r = e.currentTarget && e.currentTarget.getBoundingClientRect
+                      ? e.currentTarget.getBoundingClientRect() : { left: 0, bottom: 0 };
+                    openMenu('board', b.id, r.left, r.bottom + 4);
+                  },
+                }, '⋯') : null,
+              );
+            }),
+            h('button', { className: 'kb-board-add', title: t('addBoard'), 'aria-label': t('addBoard'), onClick: addBoard }, '+'),
+          ),
+          h('div', { className: 'kb-search' },
+            h(SearchIcon, { size: 14 }),
+            h('input', { value: query, placeholder: t('search'), 'aria-label': t('search'), onChange: function (e) { setQuery(e.target.value); } }),
+            query ? h('button', { className: 'kb-icon-btn', title: t('clearSearch'), 'aria-label': t('clearSearch'), onClick: function () { setQuery(''); } }, '✕') : null,
+          ),
+        ),
+        h('div', { className: 'kb-toolbar' },
+          h('span', { className: 'kb-tool' }, t('dimension') + (dict === en ? ': ' : '：')),
+          h('select', { className: 'kb-select', 'aria-label': t('dimension'), value: dim, onChange: function (e) { setDim(e.target.value); } },
+            Object.keys(DIMS).map(function (d) { return h('option', { key: d, value: d }, t(DIMS[d].labelKey)); })),
+          canUndo ? h('button', { className: 'kb-btn', style: { marginLeft: '6px' }, onClick: undo }, t('undo')) : null,
+          saveError ? h('span', { className: 'kb-saveerr', role: 'alert' }, t('saveError')) : null,
+          h('span', { className: 'kb-tool', style: { marginLeft: 'auto' } }, t('hint')),
+        ),
+        h('div', { className: 'kb-main' },
+          h('div', {
+              className: 'kb-board-wrap',
+              onDragLeave: function (e) {
+                const to = e.relatedTarget;
+                if (to && e.currentTarget.contains(to)) return;
+                setDragOver(null);
+              },
+            },
+            showNoMatch ? h('div', { className: 'kb-empty' }, t('noMatch')) : null,
+             h('div', { className: 'kb-board' },
+                columns.map(function (value) {
+                  const list = cardsOf(value);
+                  const total = totalOf(value);
+                  const count = query ? (list.length + '/' + total) : String(total);
+                  const countText = count + (dict === en ? ' ' + (!query && total === 1 ? 'item' : t('items')) : t('items'));
+                  const editing = !!(colEdit && colEdit.id === value);
+                  const hereAt = function (beforeId) {
+                    return !!composer && composer.value === value && (composer.beforeId || null) === (beforeId || null);
+                  };
+                  const node = h('div', {
+                    key: value,
+                    className: 'kb-col'
+                      + (draggingCol === value ? ' kb-col-dragging' : '')
+                      + (dragOver === 'colbody:' + value ? ' colbody-over' : '')
+                      + (dragOver === 'colhead:' + value ? ' colhead-over' : ''),
+                    role: 'region', 'aria-label': valueLabel(value, dim, colDefs),
+                    onDragOver: function (e) {
+                      allowDrop(e);
+                      const src = dragRef.current;
+                      if (!src) return;
+                      if (src.type === 'card') {
+                        if (dragOver !== 'colbody:' + value) setDragOver('colbody:' + value);
+                      } else if (src.type === 'column') {
+                        if (src.value === value) { if (dragOver !== null) setDragOver(null); return; }
+                        if (dragOver !== 'colhead:' + value) setDragOver('colhead:' + value);
+                      }
+                    },
+                    onDragLeave: function () {
+                      if (!dragRef.current || dragRef.current.type !== 'card') return;
+                      setDragOver(function (prev) {
+                        return (prev === 'colbody:' + value || prev === 'colhead:' + value) ? null : prev;
+                      });
+                    },
+                    onDrop: function (e) { onColBodyDrop(e, value); },
+                  },
+                    h('div', {
+                      className: 'kb-col-head',
+                      draggable: !editing,
+                      onDragStart: function (e) { if (editing) return; onColDragStart(e, value); },
+                      onDragEnd: onDragEnd,
+                      onDragOver: allowDrop,
+                      onDrop: function (e) { onColDrop(e, value); },
+                    },
+                      editing
+                        ? h('input', {
+                          className: 'kb-col-input',
+                          value: colEdit.draft,
+                          autoFocus: true,
+                          placeholder: t('newColumn'),
+                          onInput: function (e) { setColEdit({ id: value, draft: e.target.value }); },
+                          onKeyDown: function (e) {
+                            if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); return; }
+                            if (e.key === 'Escape') { e.preventDefault(); setColEdit(null); return; }
+                            e.stopPropagation();
+                          },
+                          onBlur: function (e) {
+                            const to = e.relatedTarget;
+                            if (to && to.closest && to.closest('.kb-col-acts')) return;
+                            commitColumnLabel(value, colEdit.draft);
+                          },
+                          onClick: function (e) { e.stopPropagation(); },
+                        })
+                        : h('span', {
+                          className: 'kb-badge',
+                          style: { background: columnColor(value, dim, colDefs), color: textOn(columnColor(value, dim, colDefs)) },
+                          onDoubleClick: dim === 'status' ? function () { startColumnEdit(value); } : null,
+                        }, valueLabel(value, dim, colDefs)),
+                      h('span', { className: 'kb-col-count' }, countText),
+                      dim === 'status'
+                        ? h('span', { className: 'kb-col-acts' + (narrow && columns.length > 1 ? ' has-more' : '') },
+                          h('button', {
+                            className: 'kb-col-act',
+                            title: t('rename'),
+                            'aria-label': t('rename'),
+                            onClick: function (e) { e.stopPropagation(); startColumnEdit(value); },
+                          }, '✎'),
+                          columns.length > 1 ? h('button', {
+                            className: 'kb-col-act',
+                            title: t('deleteColumn'),
+                            'aria-label': t('deleteColumn'),
+                            'aria-haspopup': narrow ? 'menu' : undefined,
+                            onClick: function (e) {
+                              e.stopPropagation();
+                              if (!narrow) { removeColumn(value); return; }
+                              const r = e.currentTarget.getBoundingClientRect();
+                              openMenu('column', value, r.left, r.bottom + 4);
+                            },
+                          }, narrow ? '⋯' : '×') : null,
+                        )
+                        : null,
+                    ),
+                    h('div', { className: 'kb-col-body' },
+                      list.map(function (card) {
+                          const mark = dragOver === 'card:' + card.id + ':bottom' ? ' drag-over-bottom'
+                            : (dragOver === 'card:' + card.id + ':top' ? ' drag-over-top' : '');
+                          const isFiltered = !!(query && card.id !== newCardId && (card.title + ' ' + card.description + ' ' + card.project + ' ' + card.owner + ' ' + card.due).toLowerCase().indexOf(query.toLowerCase()) < 0);
+                          const isAnchor = !!(anchor && anchor.id === card.id);
+                          const hasFoot = (card.priority && dim !== 'priority') || (card.project && dim !== 'project') || card.owner || card.due;
+                          const node = h('div', {
+                            key: card.id,
+                            'data-card-id': card.id,
+                            className: 'kb-card' + (!card.title || card.title === t('untitled') || card.title === '未命名记录' ? ' kb-untitled' : '') + mark + (selectedId === card.id ? ' selected' : '') + (isFiltered ? ' kb-filtered' : '') + (isAnchor ? ' kb-anchor' : '') + (draggingId === card.id ? ' kb-dragging' : ''),
+                            draggable: true,
+                            tabIndex: 0,
+                            role: 'button',
+                            'aria-pressed': selectedId === card.id,
+                            'aria-label': (card.title || t('untitled')) + ', ' + valueLabel(card[field], dim, colDefs),
+                            onClick: function () { setSelectedId(card.id); },
+                            onContextMenu: function (e) {
+                              if (e.preventDefault) e.preventDefault();
+                              e.stopPropagation();
+                              openMenu('card', card.id, e.clientX || 0, e.clientY || 0);
+                            },
+                            onKeyDown: function (e) { onCardKeyDown(e, card, value, list); },
+                            onDragStart: function (e) { onCardDragStart(e, card); },
+                            onDragEnd: onDragEnd,
+                            onDragLeave: function () {
+                              if (dragOver && dragOver.indexOf('card:' + card.id + ':') === 0) setDragOver(null);
+                            },
+                            onDragOver: function (e) {
+                              allowDrop(e);
+                              e.stopPropagation();
+                              if (!dragRef.current || dragRef.current.type !== 'card') return;
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const half = e.clientY < rect.top + rect.height / 2 ? 'top' : 'bottom';
+                              dragRef.current.half = half;
+                              const key = 'card:' + card.id + ':' + half;
+                              if (dragOver !== key) setDragOver(key);
+                            },
+                            onDrop: function (e) { onCardDrop(e, card, value); },
+                          },
+                            h('div', { className: 'kb-card-title' }, highlight(card.title || t('untitled'), query)),
+                            hasFoot ? h('div', { className: 'kb-card-foot' },
+                              (card.priority && dim !== 'priority') ? h('span', {
+                                className: 'kb-chip',
+                                style: { background: columnColor(card.priority, 'priority'), color: textOn(columnColor(card.priority, 'priority')) },
+                              }, t(card.priority)) : null,
+                              (card.project && dim !== 'project') ? h('span', { className: 'kb-chip-plain' }, highlight(card.project, query)) : null,
+                              card.owner ? h('span', { className: 'kb-chip-plain' }, '@' + highlight(card.owner, query)) : null,
+                              card.due ? h('span', { className: 'kb-chip-plain' }, card.due) : null,
+                            ) : null,
+                          );
+                          return hereAt(card.id) ? [composerNode(), node] : node;
+                        }),
+                      hereAt(null) ? composerNode() : null,
+                      h('button', { className: 'kb-add', onClick: function () { openComposer(value); } },
+                         h('span', { className: 'kb-add-icon', 'aria-hidden': 'true' }), t('add')),
+                    ),
+                  );
+                  const dropHere = dragOver === 'colhead:' + value && !!draggingCol && draggingCol !== value;
+                  return dropHere
+                    ? [h('div', {
+                      key: 'ph:' + value,
+                      className: 'kb-col kb-col-ph',
+                      'aria-hidden': 'true',
+                      onDragOver: function (e) {
+                        allowDrop(e);
+                        if (dragOver !== 'colhead:' + value) setDragOver('colhead:' + value);
+                      },
+                      onDrop: function (e) { onColDrop(e, value); },
+                    }), node]
+                    : node;
+                }),
+                dim === 'status'
+                  ? h('div', { key: '__addcol', className: 'kb-col kb-col-ghost' },
+                    h('button', { className: 'kb-col-add', onClick: addColumn }, '+ ' + t('addColumn')),
+                  )
+                  : null,
+              ),
+          ),
+          side,
+        ),
+      );
+    }
+
+    function SearchIcon(props) {
+      const size = props && props.size ? props.size : 14;
+      return h('svg', {
+        viewBox: '0 0 16 16', width: size, height: size,
+        className: 'kb-icon', 'aria-hidden': true,
+      },
+        h('circle', { cx: 7, cy: 7, r: 4.6, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6 }),
+        h('line', { x1: 10.4, y1: 10.4, x2: 14, y2: 14, stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' }),
+      );
+    }
+
+    function PanelIcon(props) {
+      const size = props && props.size ? props.size : 20;
+      return h('svg', {
+        viewBox: '0 0 36 36', width: size, height: size,
+        className: 'kb-icon', 'aria-hidden': true,
+      },
+        h('rect', { x: 4, y: 7, width: 7, height: 22, rx: 2, fill: 'none', stroke: 'currentColor', strokeWidth: 2 }),
+        h('rect', { x: 14.5, y: 7, width: 7, height: 15, rx: 2, fill: 'none', stroke: 'currentColor', strokeWidth: 2 }),
+        h('rect', { x: 25, y: 7, width: 7, height: 19, rx: 2, fill: 'none', stroke: 'currentColor', strokeWidth: 2 }),
+      );
+    }
+
+    function apply(ctx) {
+      const locale = ctx.get && ctx.get('locale');
+      _locale = locale;
+      syncLocale(locale);
+      if (locale && locale.subscribe) locale.subscribe(function () { syncLocale(locale); });
+      if (ctx.locale && ctx.locale.register) {
+        try { ctx.locale.register(LOCALE_NS, { zh: zh, en: en }); } catch (_) {}
+      }
+
+      const disposers = [];
+      disposers.push(ctx.slots.inject('main', function () {
+        return ctx.slots.register({ name: 'main', key: PANEL_ID, locale: LOCALE_NS }, KanbanPanel);
+      }));
+      disposers.push(ctx.slots.inject('sidebar.panellist', function () {
+        return ctx.slots.register({
+          name: 'sidebar.panellist', id: PANEL_ID, order: 50, locale: LOCALE_NS,
+          label: function () { return t('panel'); },
+        }, PanelIcon);
+      }));
+
+      // Better Sidebar: register a right-sidebar tab when the host offers the service.
+      // Additive — the left panel above stays. Tab order is user-adjustable by dragging.
+      function mountBetterSidebarTab(bs) {
+        if (!bs || typeof bs.registerTab !== 'function') return;
+        const disposeTab = bs.registerTab({
+          id: 'kanban:board',
+          title: function () { return t('panel'); },
+          description: function () { return t('tabDesc'); },
+          order: 60,
+          single: true,
+          icon: function (size) { return h(PanelIcon, { size: size || 20 }); },
+          component: KanbanPanel,
+        });
+        disposers.push(function () { if (typeof disposeTab === 'function') disposeTab(); });
+      }
+      let bs = null;
+      try { bs = ctx.get && ctx.get('betterSidebar'); } catch (_) { bs = null; }
+      if (bs) {
+        mountBetterSidebarTab(bs);
+      } else if (typeof ctx.inject === 'function') {
+        const d = ctx.inject(['betterSidebar'], function (bsCtx) {
+          let svc = null;
+          try { svc = typeof bsCtx.get === 'function' ? bsCtx.get('betterSidebar') : bsCtx.betterSidebar; } catch (_) { svc = null; }
+          if (svc) mountBetterSidebarTab(svc);
+        });
+        if (d) disposers.push(d);
+      }
+      ctx.effect(function () {
+        return function () { disposers.forEach(function (d) { if (typeof d === 'function') d(); }); };
+      });
+    }
+
+    return { inject: ['slots', 'layout', 'locale'], apply: apply };
+  },
+});

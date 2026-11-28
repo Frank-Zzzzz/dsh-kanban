@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Kanban board",
+    "description": "A personal kanban board for your todos. Group cards by status, priority, or project, and drag cards or columns to reorder or regroup them.",
+    "detail": "docs/DETAIL.md"
+  }
+}

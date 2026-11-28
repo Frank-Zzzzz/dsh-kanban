@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh" data-theme="dark"><head><meta charset="utf-8">
+<title>看板插件 · 交互状态预览</title>
+<style>
+:root[data-theme="dark"]{--dsw-alias-bg-base:#1b1c1f;--dsw-alias-bg-layer-1:#232428;--dsw-alias-bg-layer-2:#2a2b30;--dsw-alias-bg-layer-3:#34353b;--dsw-alias-label-primary:#e6e7ea;--dsw-alias-label-secondary:#a8abb3;--dsw-alias-label-dimmed:#787c86;--dsw-alias-border-l1:#303138;--dsw-alias-border-l2:#3d3f47;--dsw-alias-brand-primary:#4d7cfe;--dsw-alias-button-primary-fill:#e6e7ea;--dsw-alias-label-primary-foreground:#151515;--dsw-alias-interactive-bg-hover:#33343a}
+:root[data-theme="light"]{--dsw-alias-bg-base:#f6f7f9;--dsw-alias-bg-layer-1:#ffffff;--dsw-alias-bg-layer-2:#ffffff;--dsw-alias-bg-layer-3:#eef0f4;--dsw-alias-label-primary:#1c1f23;--dsw-alias-label-secondary:#4b525c;--dsw-alias-label-dimmed:#8b929c;--dsw-alias-border-l1:#e3e6ea;--dsw-alias-border-l2:#d4d8de;--dsw-alias-brand-primary:#2f6fed;--dsw-alias-button-primary-fill:#1c1f23;--dsw-alias-label-primary-foreground:#ffffff;--dsw-alias-interactive-bg-hover:#eceef2}
+body{margin:0;padding:0 0 48px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:"Microsoft YaHei",system-ui,sans-serif}
+.demo-bar{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--dsw-alias-border-l1);position:sticky;top:0;background:var(--dsw-alias-bg-base);z-index:30}
+.demo-bar strong{font-size:13px}
+.demo-bar label{font-size:12px;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.demo-hint{font-size:11px;color:var(--dsw-alias-label-dimmed);margin-left:auto}
+.demo-sec{padding:18px}
+.demo-sec>h2{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--dsw-alias-label-dimmed);margin:0 0 12px}
+.demo-grid{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.demo-item{width:258px}
+.demo-cap{font-size:11px;color:var(--dsw-alias-label-dimmed);margin-bottom:6px}
+.demo-cols{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.demo-cols>.kb-col{max-height:none}
+.demo-cols>.kb-col-ph{min-height:180px}
+.demo-frame{height:auto}
+.demo-main{height:auto}
+.demo-main .kb-side{position:static}
+.demo-table{width:100%;border-collapse:collapse;font-size:12px}
+.demo-table td{border-bottom:1px solid var(--dsw-alias-border-l1);padding:6px 8px;vertical-align:top}
+.demo-table td:first-child{width:220px;color:var(--dsw-alias-label-secondary);font-family:Consolas,monospace}
+/* @@KB-BUILD-START@@ */
+/* --- plugin css: 99 rules extracted from client.js --- */
+.kb-root{display:flex;flex-direction:column;height:100%;box-sizing:border-box;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:inherit;overflow:hidden;position:relative}
+.kb-root :focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.kb-top{display:flex;align-items:center;gap:14px;padding:14px 18px 10px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.kb-boards{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.kb-boards::-webkit-scrollbar{display:none}
+.kb-board-tab{display:flex;align-items:center;gap:4px;padding:5px 9px;border-radius:7px;font-size:13px;color:var(--dsw-alias-label-secondary);cursor:pointer;white-space:nowrap;border:1px solid transparent;max-width:220px}
+.kb-board-tab:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-board-tab.active{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent);color:var(--dsw-alias-label-primary);font-weight:600}
+.kb-board-label{overflow:hidden;text-overflow:ellipsis}
+.kb-board-acts{display:inline-flex;gap:1px;opacity:0;transition:opacity .12s}
+.kb-board-tab.active .kb-board-acts,.kb-board-acts:focus-within{opacity:1}
+.kb-board-act{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:12px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer}
+.kb-board-act:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-board-input{font-size:13px;font-weight:600;padding:4px 8px;border-radius:7px;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;width:130px}
+.kb-board-add{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:14px;line-height:1;cursor:pointer;font-family:inherit}
+.kb-board-add:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover)}
+.kb-search{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:4px 8px}
+.kb-search input{border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;width:150px;font-family:inherit}
+.kb-search input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.kb-search input::placeholder{color:var(--dsw-alias-label-dimmed)}
+.kb-search .kb-icon{flex:none;color:var(--dsw-alias-label-dimmed)}
+.kb-toolbar{display:flex;align-items:center;gap:10px;padding:8px 18px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.kb-tool{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dsw-alias-label-secondary);background:transparent;border:none;padding:4px 8px;border-radius:5px;font-family:inherit}
+.kb-tool:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-saveerr{color:#e05252;font-size:12px}
+.kb-main{display:flex;flex:1;min-height:0;position:relative}
+.kb-board-wrap{flex:1;overflow:auto;padding:12px 18px 18px;min-width:0}
+.kb-board{display:flex;gap:12px;align-items:flex-start;min-height:100%}
+.kb-col{flex:0 0 258px;min-width:220px;display:flex;flex-direction:column;max-height:100%}
+.kb-col.colbody-over .kb-col-body{outline:2px dashed color-mix(in srgb,var(--dsw-alias-brand-primary) 65%,transparent);outline-offset:-2px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1))}
+.kb-col.kb-col-dragging{opacity:.5}
+.kb-col.kb-col-dragging .kb-col-head{cursor:grabbing}
+.kb-col.kb-col-dragging .kb-col-head:hover .kb-col-acts{opacity:0}
+.kb-col.kb-col-ph{flex:0 0 14px;min-width:14px;min-height:120px;align-self:stretch;position:relative}
+.kb-col.kb-col-ph::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;border-radius:2px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 88%,transparent)}
+.kb-col-head{display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:grab;user-select:none;border-radius:6px 6px 0 0;background:var(--dsw-alias-bg-layer-1)}
+.kb-badge{display:inline-flex;align-items:center;max-width:170px;overflow:hidden;text-overflow:ellipsis;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}
+.kb-col-count{font-size:12px;color:var(--dsw-alias-label-dimmed);margin-left:auto;white-space:nowrap}
+.kb-col-acts{display:inline-flex;gap:1px;opacity:0;transition:opacity .12s}
+.kb-col-head:hover .kb-col-acts,.kb-col-acts:focus-within{opacity:1}
+.kb-col-act{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:12px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer}
+.kb-col-act:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-col-input{flex:1;min-width:0;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit}
+.kb-col-ghost{flex:0 0 150px;min-width:150px}
+.kb-col-add{width:100%;padding:10px 8px;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:8px;font-size:12px;font-family:inherit;cursor:pointer}
+.kb-col-add:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}
+.kb-col-body{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--dsw-alias-bg-layer-1);border-radius:0 0 8px 8px;min-height:80px}
+.kb-card{position:relative;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);border-radius:6px;padding:8px 10px;cursor:grab;box-shadow:0 1px 2px rgba(0,0,0,.12);transition:border-color .12s,box-shadow .12s,background .12s,opacity .12s;user-select:none}
+.kb-card.kb-anchor{animation:kb-anchor 1.4s ease-out}
+@keyframes kb-anchor{0%{box-shadow:0 0 0 2px var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3)}100%{box-shadow:0 1px 2px rgba(0,0,0,.12);background:var(--dsw-alias-bg-layer-2)}}
+.kb-card:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l1));box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.kb-card.selected{border-color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,var(--dsw-alias-bg-layer-2));box-shadow:0 0 0 1px var(--dsw-alias-brand-primary),0 2px 10px rgba(0,0,0,.22)}
+.kb-card.selected:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,var(--dsw-alias-bg-layer-2))}
+.kb-card.selected .kb-card-title{color:var(--dsw-alias-label-primary);font-weight:600}
+.kb-card.kb-dragging{opacity:.4;cursor:grabbing;border-style:dashed}
+.kb-card.drag-over-top::before,.kb-card.drag-over-bottom::after{content:"";position:absolute;left:-1px;right:-1px;height:3px;border-radius:3px;background:var(--dsw-alias-brand-primary);box-shadow:0 0 6px color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent)}
+.kb-card.drag-over-top::before{top:-6px}
+.kb-card.drag-over-bottom::after{bottom:-6px}
+.kb-card:focus-visible{outline:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 70%,transparent);outline-offset:1px}
+.kb-card.selected:focus-visible{outline-offset:2px}
+.kb-card-title{font-size:13px;line-height:1.4;color:var(--dsw-alias-label-primary);word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kb-card.kb-filtered{opacity:.55;border-style:dashed}
+.kb-card-foot{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+.kb-chip{font-size:11px;padding:1px 6px;border-radius:10px;white-space:nowrap}
+.kb-chip-plain{font-size:11px;padding:1px 6px;border-radius:10px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.kb-card-desc{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:4px;word-break:break-word;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kb-add{display:flex;align-items:center;gap:6px;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-dimmed);border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;font-family:inherit;width:100%;justify-content:flex-start}
+.kb-add:hover{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}
+.kb-empty{font-size:12px;color:var(--dsw-alias-label-secondary);text-align:center;padding:14px 4px;opacity:.9}
+.kb-side{width:320px;flex:0 0 320px;max-width:45%;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow:auto;display:flex;flex-direction:column}
+.kb-side-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--dsw-alias-border-l1);position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);z-index:1}
+.kb-side-title{font-size:14px;font-weight:600;flex:1}
+.kb-icon-btn{background:transparent;border:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:15px;padding:4px 8px;border-radius:5px;font-family:inherit}
+.kb-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-field{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.kb-field-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-dimmed)}
+.kb-field-value{font-size:13px;color:var(--dsw-alias-label-primary);border:1px solid transparent;border-radius:5px;padding:5px 6px;min-height:32px;background:transparent;width:100%;box-sizing:border-box;font-family:inherit}
+.kb-field-value:focus{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);outline:none}
+textarea.kb-field-value{min-height:70px;resize:vertical}
+select.kb-field-value{background:var(--dsw-alias-bg-base);cursor:pointer}
+.kb-side-actions{display:flex;gap:8px;padding:14px;margin-top:auto}
+.kb-btn{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;font-family:inherit}
+.kb-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.kb-btn-primary{background:var(--dsw-alias-button-primary-fill);border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}
+.kb-btn-primary:hover,.kb-btn-primary:focus-visible{background:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);border-color:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.kb-btn-danger{color:#e05252;border-color:#e0525266;background:transparent}
+.kb-select{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit}
+.kb-icon{display:block;color:currentColor}
+.kb-search-mark{background:rgba(232,163,61,.35);border-radius:2px}
+.kb-detail-title{font-size:17px;font-weight:600;line-height:1.35;color:var(--dsw-alias-label-primary);border:1px solid transparent;border-radius:5px;padding:5px 6px;min-height:36px;background:transparent;width:100%;box-sizing:border-box;font-family:inherit;margin:-5px -6px 0}
+.kb-detail-title:hover{border-color:var(--dsw-alias-border-l2)}
+.kb-detail-title:focus{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);outline:none}
+.kb-detail-meta{font-size:11px;color:var(--dsw-alias-label-dimmed);padding:6px 14px 0}
+.kb-static{font-size:13px;color:var(--dsw-alias-label-secondary);padding:5px 6px;min-height:32px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.kb-more{background:transparent;border:none;color:var(--dsw-alias-brand-primary);font-size:12px;cursor:pointer;padding:8px 14px;font-family:inherit;text-align:left}
+.kb-more-body{border-top:1px solid var(--dsw-alias-border-l1)}
+.kb-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:9;cursor:pointer}
+.kb-side.overlay{position:absolute;top:0;right:0;bottom:0;width:min(360px,92%);max-width:none;z-index:10;box-shadow:-8px 0 24px rgba(0,0,0,.35)}
+@media(max-width:700px){.kb-side:not(.overlay){position:absolute;right:0;top:0;bottom:0;width:min(320px,92%);max-width:none;z-index:10;box-shadow:-4px 0 18px rgba(0,0,0,.35)}}
+
+/* --- simulated states: 18 rules (.sim-hover / .sim-focus) --- */
+.kb-root .sim-focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.kb-board-tab.sim-hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-board-act.sim-hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-board-add.sim-hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover)}
+.kb-tool.sim-hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-col.kb-col-dragging .kb-col-head.sim-hover .kb-col-acts{opacity:0}
+.kb-col-head.sim-hover .kb-col-acts,.kb-col-acts:focus-within{opacity:1}
+.kb-col-act.sim-hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-col-add.sim-hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}
+.kb-card.sim-hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l1));box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.kb-card.selected.sim-hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,var(--dsw-alias-bg-layer-2))}
+.kb-card.sim-focus{outline:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 70%,transparent);outline-offset:1px}
+.kb-card.selected.sim-focus{outline-offset:2px}
+.kb-add.sim-hover{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}
+.kb-icon-btn.sim-hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.kb-btn.sim-hover{background:var(--dsw-alias-interactive-bg-hover)}
+.kb-btn-primary.sim-hover,.kb-btn-primary.sim-focus{background:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);border-color:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.kb-detail-title.sim-hover{border-color:var(--dsw-alias-border-l2)}
+/* @@KB-BUILD-END@@ */
+</style></head><body>
+<div class="demo-bar"><strong>看板插件 · 交互状态预览</strong>
+<label><input type="checkbox" id="theme"> 浅色</label>
+<span class="demo-hint">CSS 直接取自 client.js（99 条规则 / 18 条模拟态）· 打不开更新时找我重新生成</span></div>
+<div class="demo-sec"><h2>卡片状态</h2><div class="demo-grid"><div class="demo-item"><div class="demo-cap">默认</div><div class="kb-card undefined"><div class="kb-card-title">示例任务卡片</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">悬浮 · sim-hover</div><div class="kb-card sim-hover"><div class="kb-card-title">悬浮：边框 45% 品牌色 + 投影</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">选中 · .selected</div><div class="kb-card selected"><div class="kb-card-title">选中：品牌描边 + 14% 底色 + 标题加粗</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">选中 + 悬浮</div><div class="kb-card selected sim-hover"><div class="kb-card-title">选中且悬浮：底色 18%</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">插入线在上 · drag-over-top</div><div class="kb-card drag-over-top"><div class="kb-card-title">落在这张之前</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">插入线在下 · drag-over-bottom</div><div class="kb-card drag-over-bottom"><div class="kb-card-title">落在这张之后</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">拖拽来源 · kb-dragging</div><div class="kb-card kb-dragging"><div class="kb-card-title">正在被拖：45% 透明 + 虚线边</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">搜索未命中 · kb-filtered</div><div class="kb-card kb-filtered"><div class="kb-card-title">搜索态未命中：55% 透明 + 虚线边</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div>
+<div class="demo-item"><div class="demo-cap">键盘焦点 · sim-focus</div><div class="kb-card sim-focus"><div class="kb-card-title">Tab 聚焦：品牌色焦点环</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div></div></div>
+<div class="demo-sec"><h2>列与拖拽落点</h2><div class="demo-cols">
+  <div class="kb-col"><div class="demo-cap">正常列</div><div class="kb-col-head"><span class="kb-badge" style="background:#e8a33d;color:#151515">待处理</span><span class="kb-col-count">4</span><span class="kb-col-acts"><button class="kb-col-act">✎</button><button class="kb-col-act">×</button></span></div><div class="kb-col-body"><div class="kb-card undefined"><div class="kb-card-title">示例置顶任务</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div><button class="kb-add">+ 添加</button></div></div>
+  <div class="kb-col colbody-over"><div class="demo-cap">卡片落点 · colbody-over</div><div class="kb-col-head"><span class="kb-badge" style="background:#5b8def;color:#151515">需求池</span><span class="kb-col-count">20</span><span class="kb-col-acts"><button class="kb-col-act">✎</button><button class="kb-col-act">×</button></span></div><div class="kb-col-body"><div class="kb-card undefined"><div class="kb-card-title">拖卡片到列体：虚线框 + 12% 底色</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div><button class="kb-add">+ 添加</button></div></div>
+  <div class="kb-col colhead-over"><div class="demo-cap">列落点 · colhead-over</div><div class="kb-col-head"><span class="kb-badge" style="background:#3aa675;color:#ffffff">已提交开发</span><span class="kb-col-count">5</span><span class="kb-col-acts"><button class="kb-col-act">✎</button><button class="kb-col-act">×</button></span></div><div class="kb-col-body"><div class="kb-card undefined"><div class="kb-card-title">目标列标记（视觉靠实线）</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div><button class="kb-add">+ 添加</button></div></div>
+  <div class="kb-col kb-col-dragging"><div class="demo-cap">被拖的列 · kb-col-dragging</div><div class="kb-col-head"><span class="kb-badge" style="background:#c9a227;color:#151515">已完成</span><span class="kb-col-count">2</span><span class="kb-col-acts"><button class="kb-col-act">✎</button><button class="kb-col-act">×</button></span></div><div class="kb-col-body"><div class="kb-card undefined"><div class="kb-card-title">原位淡化到 50%</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div><button class="kb-add">+ 添加</button></div></div>
+  <div class="demo-item" style="width:auto"><div class="demo-cap">落位槽 · kb-col-ph（3px 实线）</div><div style="display:flex;height:180px"><div class="kb-col kb-col-ph"></div><div style="display:flex;flex-direction:column;justify-content:center;padding-left:10px;font-size:11px;line-height:1.6;color:var(--dsw-alias-label-dimmed)">白色实线贯穿列高<br>松手后列插到这条线之前<br>不再是整块虚线占位</div></div></div>
+</div></div>
+<div class="demo-sec"><h2>顶部：看板标签 / 搜索 / 工具栏</h2><div class="demo-frame"><div class="kb-top">
+  <div class="kb-boards" role="tablist">
+    <div class="kb-board-tab active" role="tab" aria-selected="true"><span class="kb-board-label">示例看板</span><span class="kb-board-acts"><button class="kb-board-act">✎</button><button class="kb-board-act">×</button></span></div>
+    <div class="kb-board-tab sim-hover" role="tab"><span class="kb-board-label">悬浮态</span></div>
+    <div class="kb-board-tab" role="tab"><span class="kb-board-label">示例看板二</span></div>
+    <input class="kb-board-input" value="重命名看板" aria-label="重命名">
+    <button class="kb-board-add">+</button>
+  </div>
+  <div class="kb-search"><svg class="kb-icon" viewBox="0 0 16 16" width="14" height="14"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"></circle><line x1="10.4" y1="10.4" x2="14" y2="14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></line></svg><input class="sim-focus" placeholder="搜索卡片…"></div>
+</div>
+<div class="kb-toolbar">
+  <span class="kb-tool">分组依据：</span><select class="kb-select"><option>状态</option><option>优先级</option><option>项目</option></select>
+  <button class="kb-btn kb-btn-primary" style="margin-left:8px">+ 新增卡片</button>
+  <button class="kb-btn kb-btn-primary sim-hover" style="margin-left:8px">+ 新增卡片 · 悬浮</button>
+  <button class="kb-btn" style="margin-left:6px">撤销</button>
+  <span class="kb-saveerr">保存失败，请检查浏览器存储设置</span>
+  <span class="kb-tool" style="margin-left:auto">工具栏提示文案</span>
+</div></div></div>
+<div class="demo-sec"><h2>详情面板</h2><div class="kb-main demo-main">
+  <div class="kb-board-wrap"><div class="kb-board"><div class="kb-col"><div class="kb-col-head"><span class="kb-badge" style="background:#e8a33d;color:#151515">待处理</span><span class="kb-col-count">1</span><span class="kb-col-acts"><button class="kb-col-act">✎</button><button class="kb-col-act">×</button></span></div><div class="kb-col-body"><div class="kb-card selected"><div class="kb-card-title">详情展示在右侧</div><div class="kb-card-foot"><span class="kb-chip" style="background:#e8a33d;color:#151515">中</span><span class="kb-chip-plain">@示例相关人</span><span class="kb-chip-plain">2026-12-01</span></div></div></div></div></div></div>
+  <div class="kb-side"><div class="kb-side-head"><span class="kb-side-title">卡片详情</span><button class="kb-icon-btn">✕</button></div>
+    <input class="kb-detail-title" value="示例任务卡片">
+    <div class="kb-detail-meta">更新于：2026-11-28 18:30</div>
+    <div class="kb-field"><div class="kb-field-label">状态</div><div class="kb-field-value">进行中</div></div><div class="kb-field"><div class="kb-field-label">优先级</div><div class="kb-field-value">高</div></div><div class="kb-field"><div class="kb-field-label">项目</div><div class="kb-field-value">示例项目</div></div>
+    <button class="kb-more">更多信息 ▾</button>
+    <div class="kb-more-body"><div class="kb-field"><div class="kb-field-label">相关人</div><div class="kb-field-value">@示例相关人</div></div><div class="kb-field"><div class="kb-field-label">提交时间</div><div class="kb-field-value">2026-12-01</div></div></div>
+    <div class="kb-side-actions"><button class="kb-btn kb-btn-danger">删除</button><button class="kb-btn">关闭</button></div>
+  </div></div></div>
+<div class="demo-sec"><h2>状态类名对照</h2><table class="demo-table">
+<tr><td>.kb-card.selected</td><td>卡片选中：品牌描边 + 0 0 0 1px 外环 + 14% 品牌底色 + 标题加粗</td></tr>
+<tr><td>.kb-card.sim-hover</td><td>悬浮：45% 混色边框 + 2px 投影（真实交互是 :hover，预览用 .sim-hover 模拟）</td></tr>
+<tr><td>.kb-card.drag-over-top / -bottom</td><td>卡片插入线：间隙里 3px 圆角亮条，位于卡片上方 -6px / 下方 -6px</td></tr>
+<tr><td>.kb-card.kb-dragging</td><td>正在拖的卡片：45% 透明 + 虚线边</td></tr>
+<tr><td>.kb-col.colbody-over</td><td>卡片拖到列体：虚线框 + 12% 底色</td></tr>
+<tr><td>.kb-col.colhead-over</td><td>列拖拽时的目标列标记（纯 JS 状态，视觉提示由 .kb-col-ph 的实线承担）</td></tr>
+<tr><td>.kb-col.kb-col-dragging</td><td>正在拖的列的原位：整列降到 50%。拖拽中列本体以原样式跟随鼠标（克隆列做 setDragImage，非浏览器默认残影）</td></tr>
+<tr><td>.kb-col.kb-col-ph</td><td>落位槽：14px 透明占位 + 3px 白色实线，松手后列插到这个位置之前</td></tr>
+</table></div>
+<script>
+document.getElementById("theme").addEventListener("change", function (e) {
+  document.documentElement.setAttribute("data-theme", e.target.checked ? "light" : "dark");
+});
+</script>
+</body></html>
