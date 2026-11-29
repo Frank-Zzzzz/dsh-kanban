@@ -7,6 +7,19 @@ window.__ModuleLoader__.load({
 
     const PANEL_ID = 'kanban';
     const STORAGE_KEY = 'dsh-kanban-state-v1';
+    const SYNC_EVENT = 'dsh-kanban-sync';
+    function broadcastSync(source, text) {
+      if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+      try {
+        if (typeof CustomEvent === 'function') {
+          window.dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: { source: source, text: text } }));
+        } else if (typeof document !== 'undefined' && document.createEvent) {
+          const ev = document.createEvent('CustomEvent');
+          ev.initCustomEvent(SYNC_EVENT, false, false, { source: source, text: text });
+          window.dispatchEvent(ev);
+        }
+      } catch (_) {}
+    }
     const LOCALE_NS = '@frank-zzzzz/dsh-kanban';
 
     const zh = {
@@ -31,7 +44,8 @@ window.__ModuleLoader__.load({
       confirmDeleteBoard: '删除这个看板及其所有卡片？',
       boardMenu: '看板操作', cardMenu: '卡片操作', openCard: '打开详情',
       duplicate: '创建副本', insertAbove: '在上方插入卡片', insertBelow: '在下方插入卡片',
-      removeCard: '移除卡片', createCard: '添加卡片', cancel: '取消', choose: '请选择', copySuffix: '副本',
+      removeCard: '删除卡片', createCard: '添加卡片', cancel: '取消', choose: '请选择', copySuffix: '副本', moveTo: '移动到', addHere: '在此列添加卡片', columnMenu: '列操作',
+      deletedToast: '已删除卡片', back: '返回', addFromEmpty: '新建卡片',
     };
     const en = {
       panel: 'Kanban', title: 'My board', dimension: 'Group by',
@@ -55,7 +69,8 @@ window.__ModuleLoader__.load({
       confirmDeleteBoard: 'Delete this board and all its cards?',
       boardMenu: 'Board actions', cardMenu: 'Card actions', openCard: 'Open details',
       duplicate: 'Duplicate', insertAbove: 'Insert card above', insertBelow: 'Insert card below',
-      removeCard: 'Remove card', createCard: 'Add card', cancel: 'Cancel', choose: 'Select…', copySuffix: 'copy',
+      removeCard: 'Delete card', createCard: 'Add card', cancel: 'Cancel', choose: 'Select…', copySuffix: 'copy', moveTo: 'Move to', addHere: 'Add card here', columnMenu: 'Column actions',
+      deletedToast: 'Card deleted', back: 'Back', addFromEmpty: 'New card',
     };
 
     let dict = zh;
@@ -233,13 +248,17 @@ window.__ModuleLoader__.load({
       '.kb-board-tab:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.kb-board-tab.active{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent);color:var(--dsw-alias-label-primary);font-weight:600}',
       '.kb-board-label{overflow:hidden;text-overflow:ellipsis}',
-      '.kb-board-more{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:13px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer;opacity:0;transition:opacity .12s}',
+      '.kb-board-more{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:13px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer;opacity:0;transition:opacity .12s}',
       '.kb-board-tab:hover .kb-board-more,.kb-board-tab.active .kb-board-more,.kb-board-more:focus-visible{opacity:1}',
       '.kb-board-more:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.kb-menu{position:fixed;z-index:40;min-width:172px;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 10px 28px rgba(0,0,0,.45)}',
-      '.kb-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;font-family:inherit;text-align:left;cursor:pointer;white-space:nowrap}',
+      '.kb-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:24px;padding:6px 10px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;font-family:inherit;text-align:left;cursor:pointer;white-space:nowrap}',
       '.kb-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}',
       '.kb-menu-item.danger{color:#e05252}',
+      '.kb-menu-item:disabled,.kb-icon-btn:disabled,.kb-col-act:disabled,.kb-board-more:disabled{opacity:.42;cursor:default;background:transparent}',
+      '.kb-menu-item:disabled:hover,.kb-icon-btn:disabled:hover,.kb-col-act:disabled:hover,.kb-board-more:disabled:hover{background:transparent}',
+      '.kb-menu-item:focus-visible,.kb-icon-btn:focus-visible,.kb-col-act:focus-visible,.kb-board-more:focus-visible,.kb-board-add:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.kb-menu-item .kb-icon{flex:none;opacity:.85}',
       '.kb-menu-sep{height:1px;margin:4px 6px;background:var(--dsw-alias-border-l1)}',
       '.kb-board-input{font-size:13px;font-weight:600;padding:4px 8px;border-radius:7px;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;width:130px}',
       '.kb-board-add{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:14px;line-height:1;cursor:pointer;font-family:inherit}',
@@ -253,6 +272,8 @@ window.__ModuleLoader__.load({
       '.kb-tool{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dsw-alias-label-secondary);background:transparent;border:none;padding:4px 8px;border-radius:5px;font-family:inherit}',
       '.kb-tool:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.kb-saveerr{color:#e05252;font-size:12px}',
+      '.kb-toast{position:absolute;right:18px;bottom:16px;z-index:35;display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 6px 20px rgba(0,0,0,.4);font-size:12px;color:var(--dsw-alias-label-primary)}',
+      '.kb-toast-undo{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;font-size:12px}',
       '.kb-main{display:flex;flex:1;min-height:0;position:relative}',
       '.kb-board-wrap{flex:1;overflow:auto;padding:12px 18px 18px;min-width:0}',
       '.kb-board{display:flex;gap:12px;align-items:flex-start;min-height:100%}',
@@ -268,7 +289,7 @@ window.__ModuleLoader__.load({
       '.kb-col-count{flex:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);white-space:nowrap;font-variant-numeric:tabular-nums}',
       '.kb-col-acts{display:inline-flex;flex:none;margin-left:auto;gap:1px;opacity:0;transition:opacity .12s}',
       '.kb-col-head:hover .kb-col-acts,.kb-col-acts:focus-within{opacity:1}',
-      '.kb-col-act{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:12px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer}',
+      '.kb-col-act{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:12px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer}',
       '.kb-col-acts.has-more{opacity:1}',
       '.kb-col-head:not(:hover) .kb-col-acts.has-more:not(:focus-within) .kb-col-act:not([aria-haspopup]){opacity:0}',
       '.kb-col.kb-col-dragging .kb-col-acts.has-more{opacity:0}',
@@ -312,10 +333,11 @@ window.__ModuleLoader__.load({
       '.kb-composer-acts{display:flex;align-items:center;gap:6px}',
       '.kb-composer-save{padding:5px 10px;font-size:12px}',
       '.kb-empty{font-size:12px;color:var(--dsw-alias-label-secondary);text-align:center;padding:14px 4px;opacity:.9}',
+      '.kb-empty-add{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:5px 11px;min-height:24px;font-size:12px}',
       '.kb-side{width:320px;flex:0 0 320px;max-width:45%;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow:auto;display:flex;flex-direction:column}',
       '.kb-side-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--dsw-alias-border-l1);position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);z-index:1}',
       '.kb-side-title{font-size:14px;font-weight:600;flex:1}',
-      '.kb-icon-btn{background:transparent;border:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:15px;padding:4px 8px;border-radius:5px;font-family:inherit}',
+      '.kb-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:24px;min-height:24px;background:transparent;border:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:15px;padding:4px 8px;border-radius:5px;font-family:inherit}',
       '.kb-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.kb-field{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
       '.kb-field-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-dimmed)}',
@@ -395,16 +417,66 @@ window.__ModuleLoader__.load({
       const [colEdit, setColEdit] = useState(null);
       const [boardEdit, setBoardEdit] = useState(null);
       const [menu, setMenu] = useState(null);
+      const [toast, setToast] = useState(null);
       const [composer, setComposer] = useState(null);
       const [draggingId, setDraggingId] = useState(null);
       const [draggingCol, setDraggingCol] = useState(null);
       const dragRef = useRef(null);
       const undoRef = useRef(null);
       const rootRef = useRef(null);
+      const panelIdRef = useRef('kb_' + Math.random().toString(36).slice(2, 10));
+      const menuTriggerRef = useRef(null);
 
       useEffect(function () {
         setState(loadState());
       }, []);
+
+      useEffect(function () {
+        if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+        const applyExternal = function (text) {
+          if (!text) return;
+          let incoming = null;
+          try { incoming = normalize(JSON.parse(text)); } catch (_) { return; }
+          undoRef.current = null;
+          setCanUndo(false);
+          setToast(null);
+          setMenu(null);
+          setState(incoming);
+          setSelectedId(function (id) {
+            return id && incoming.cards.some(function (c) { return c.id === id; }) ? id : null;
+          });
+        };
+        const onSync = function (e) {
+          const d = e && e.detail;
+          if (!d || d.source === panelIdRef.current) return;
+          applyExternal(d.text);
+        };
+        const onStorage = function (e) {
+          if (!e || e.key !== STORAGE_KEY) return;
+          applyExternal(e.newValue);
+        };
+        window.addEventListener(SYNC_EVENT, onSync);
+        window.addEventListener('storage', onStorage);
+        return function () {
+          window.removeEventListener(SYNC_EVENT, onSync);
+          window.removeEventListener('storage', onStorage);
+        };
+      }, []);
+
+      useEffect(function () {
+        if (!toast || typeof window.setTimeout !== 'function') return;
+        const id = window.setTimeout(function () { setToast(null); }, 5000);
+        return function () { if (typeof window.clearTimeout === 'function') window.clearTimeout(id); };
+      }, [toast]);
+
+      useEffect(function () {
+        if (!menu || typeof requestAnimationFrame !== 'function') return;
+        const id = requestAnimationFrame(function () {
+          const el = document.querySelector('.kb-menu .kb-menu-item:not(:disabled)');
+          if (el && typeof el.focus === 'function') el.focus();
+        });
+        return function () { if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); };
+      }, [menu ? menu.type + ':' + menu.id + ':' + (menu.sub || '') : null]);
 
       useEffect(function () {
         if (!_locale || !_locale.subscribe) return;
@@ -448,9 +520,11 @@ window.__ModuleLoader__.load({
         const down = function (e) {
           const el = e.target;
           if (el && el.closest && el.closest('.kb-menu')) return;
-          setMenu(null);
+          closeMenu(false);
         };
-        const key = function (e) { if (e.key === 'Escape') setMenu(null); };
+        const key = function (e) {
+          if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); }
+        };
         document.addEventListener('mousedown', down);
         document.addEventListener('keydown', key);
         return function () {
@@ -459,19 +533,24 @@ window.__ModuleLoader__.load({
         };
       }, [menu]);
 
-      function commit(next, recordUndo) {
+      function commit(next, recordUndo, keepToast) {
+        if (!keepToast) setToast(null);
         if (recordUndo !== false) { undoRef.current = state; setCanUndo(true); }
         setState(next);
-        setSaveError(!saveState(next));
+        const ok = saveState(next);
+        setSaveError(!ok);
+        if (ok) broadcastSync(panelIdRef.current, JSON.stringify(next));
       }
       function undo() {
         if (!undoRef.current) return;
         const prev = undoRef.current;
         undoRef.current = null;
         setCanUndo(false);
+        setToast(null);
         setState(prev);
-        if (!saveState(prev)) setSaveError(true);
-        else setSaveError(false);
+        const ok = saveState(prev);
+        setSaveError(!ok);
+        if (ok) broadcastSync(panelIdRef.current, JSON.stringify(prev));
       }
 
       const dim = state && Object.prototype.hasOwnProperty.call(DIMS, state.dimension) ? state.dimension : 'status';
@@ -595,11 +674,11 @@ window.__ModuleLoader__.load({
         setAnchor({ id: copy.id, n: Date.now() });
       }
       function removeCard(id) {
-        if (typeof window.confirm !== 'function' || !window.confirm(t('confirmDelete'))) return;
         commit(normalize(Object.assign({}, state, {
           cards: state.cards.filter(function (c) { return c.id !== id; }),
           cardOrder: state.cardOrder.filter(function (cid) { return cid !== id; }),
-        })));
+        })), undefined, true);
+        setToast({ id: id, text: t('deletedToast') });
         if (selectedId === id) { setSelectedId(null); setShowMore(false); }
       }
       function duplicateBoard(id) {
@@ -626,38 +705,98 @@ window.__ModuleLoader__.load({
       function openMenu(type, id, x, y) {
         const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 0;
         const vh = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 0;
+        if (!menu && typeof document !== 'undefined') menuTriggerRef.current = document.activeElement;
         setMenu({
           type: type, id: id,
           x: vw ? Math.max(8, Math.min(x || 0, vw - 190)) : (x || 0),
           y: vh ? Math.max(8, Math.min(y || 0, vh - 240)) : (y || 0),
         });
       }
+      function closeMenu(restoreFocus) {
+        const el = menuTriggerRef.current;
+        menuTriggerRef.current = null;
+        setMenu(null);
+        if (restoreFocus && el && typeof el.focus === 'function' && (!document.contains || document.contains(el))) {
+          try { el.focus(); } catch (_) {}
+        }
+      }
       function menuItems() {
         if (!menu) return [];
+        if (menu.sub === 'move') {
+          const card = state.cards.find(function (c) { return c.id === menu.id; });
+          if (!card) return [];
+          const back = { label: t('back'), icon: 'back', keepOpen: true, run: function () {
+            setMenu(function (prev) { return prev ? Object.assign({}, prev, { sub: null }) : prev; });
+          } };
+          const targets = columns.map(function (v) {
+            return {
+              label: valueLabel(v, dim, colDefs), icon: 'move',
+              disabled: v === card[field],
+              run: function () { applyMove(card.id, v, null, false, true); setAnchor({ id: card.id, n: Date.now() }); },
+            };
+          });
+          return [back, { sep: true }].concat(targets);
+        }
         if (menu.type === 'board') {
           const items = [
-            { label: t('renameBoard'), run: function () { startBoardEdit(menu.id); } },
-            { label: t('duplicate'), run: function () { duplicateBoard(menu.id); } },
+            { label: t('renameBoard'), icon: 'rename', run: function () { startBoardEdit(menu.id); } },
+            { label: t('duplicate'), icon: 'duplicate', run: function () { duplicateBoard(menu.id); } },
           ];
-          if (boards.length > 1) items.push({ sep: true }, { label: t('deleteBoard'), danger: true, run: function () { removeBoard(menu.id); } });
+          if (boards.length > 1) items.push({ sep: true });
+          items.push({ label: t('deleteBoard'), icon: 'trash', danger: true, disabled: boards.length <= 1, run: function () { removeBoard(menu.id); } });
           return items;
         }
         if (menu.type === 'column') {
-          return colDefs.length > 1 && colIds.indexOf(menu.id) >= 0
-            ? [{ label: t('deleteColumn'), danger: true, run: function () { removeColumn(menu.id); } }]
-            : [];
+          const addHere = { label: t('addHere'), icon: 'add', run: function () { openComposer(menu.id); } };
+          if (dim !== 'status') return [addHere];
+          const items = [addHere];
+          if (columnDef(menu.id, colDefs)) {
+            items.push({ sep: true }, { label: t('rename'), icon: 'rename', run: function () { startColumnEdit(menu.id); } });
+          }
+          if (colIds.indexOf(menu.id) >= 0 && columns.length > 1) {
+            items.push({ label: t('deleteColumn'), icon: 'trash', danger: true, run: function () { removeColumn(menu.id); } });
+          }
+          return items;
         }
         const card = state.cards.find(function (c) { return c.id === menu.id; });
         if (!card) return [];
         return [
-          { label: t('openCard'), run: function () { setSelectedId(card.id); setShowMore(false); } },
-          { label: t('duplicate'), run: function () { duplicateCard(card.id); } },
+          { label: t('openCard'), icon: 'open', run: function () { setSelectedId(card.id); setShowMore(false); } },
+          { label: t('duplicate'), icon: 'duplicate', run: function () { duplicateCard(card.id); } },
+          { label: t('moveTo'), icon: 'move', hasSub: true, run: function () {
+            setMenu(function (prev) { return prev ? Object.assign({}, prev, { sub: 'move' }) : prev; });
+          } },
           { sep: true },
-          { label: t('insertAbove'), run: function () { openComposer(card[field], card.id); } },
-          { label: t('insertBelow'), run: function () { openComposer(card[field], siblingAfter(card)); } },
+          { label: t('insertAbove'), icon: 'insertAbove', run: function () { openComposer(card[field], card.id); } },
+          { label: t('insertBelow'), icon: 'insertBelow', run: function () { openComposer(card[field], siblingAfter(card)); } },
           { sep: true },
-          { label: t('removeCard'), danger: true, run: function () { removeCard(card.id); } },
+          { label: t('removeCard'), icon: 'trash', danger: true, run: function () { removeCard(card.id); } },
         ];
+      }
+      function onMenuKeyDown(e) {
+        const all = e.currentTarget && e.currentTarget.querySelectorAll
+          ? e.currentTarget.querySelectorAll('.kb-menu-item:not(:disabled)') : [];
+        const items = Array.prototype.slice.call(all);
+        if (!items.length) return;
+        const idx = items.indexOf(typeof document !== 'undefined' ? document.activeElement : null);
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault(); e.stopPropagation();
+          const step = e.key === 'ArrowDown' ? 1 : -1;
+          items[idx < 0 ? 0 : (idx + step + items.length) % items.length].focus();
+        } else if (e.key === 'Home' || e.key === 'End') {
+          e.preventDefault(); e.stopPropagation();
+          items[e.key === 'Home' ? 0 : items.length - 1].focus();
+        } else if (e.key === 'ArrowRight') {
+          const cur = idx >= 0 ? items[idx] : null;
+          if (cur && cur.getAttribute('data-hassub') === '1') {
+            e.preventDefault(); e.stopPropagation(); cur.click();
+          }
+        } else if (e.key === 'ArrowLeft') {
+          if (menu && menu.sub) {
+            e.preventDefault(); e.stopPropagation();
+            setMenu(function (prev) { return prev ? Object.assign({}, prev, { sub: null }) : prev; });
+          }
+        }
       }
       function updateSelected(patch, recordUndo) {
         if (!selected) return;
@@ -875,6 +1014,14 @@ window.__ModuleLoader__.load({
         commit(next);
       }
       function onCardKeyDown(e, card, value, list) {
+        if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+          e.preventDefault();
+          e.stopPropagation();
+          const r = e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
+            ? e.currentTarget.getBoundingClientRect() : null;
+          openMenu('card', card.id, r ? r.left + 4 : 0, r ? r.bottom + 4 : 0);
+          return;
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           setSelectedId(card.id);
@@ -898,6 +1045,22 @@ window.__ModuleLoader__.load({
           setAnchor({ id: card.id, n: Date.now() });
         }
       }
+      const undoFnRef = useRef(null);
+      undoFnRef.current = undo;
+      useEffect(function () {
+        if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+        const onKey = function (e) {
+          if (!(e.ctrlKey || e.metaKey) || e.key !== 'z' && e.key !== 'Z') return;
+          const t = e.target;
+          if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+          if (!canUndo) return;
+          e.preventDefault();
+          undoFnRef.current();
+        };
+        document.addEventListener('keydown', onKey);
+        return function () { document.removeEventListener('keydown', onKey); };
+      }, [canUndo]);
+
       function setDim(nextDim) {
         setComposer(null);
         setMenu(null);
@@ -950,7 +1113,7 @@ window.__ModuleLoader__.load({
             h('button', {
               className: 'kb-icon-btn', title: t('cancel'), 'aria-label': t('cancel'),
               onClick: function (e) { e.stopPropagation(); cancelComposer(); },
-            }, '✕'),
+            }, h(Icon, { name: 'close' })),
           ),
         );
       }
@@ -960,7 +1123,7 @@ window.__ModuleLoader__.load({
       const side = selected ? h('div', { className: 'kb-side' + (narrow ? ' overlay' : ''), role: 'region', 'aria-label': t('fields') },
         h('div', { className: 'kb-side-head' },
           h('span', { className: 'kb-side-title' }, t('fields')),
-          h('button', { className: 'kb-icon-btn', title: t('close'), 'aria-label': t('close'), onClick: closeEditor }, '✕'),
+          h('button', { className: 'kb-icon-btn', title: t('close'), 'aria-label': t('close'), onClick: closeEditor }, h(Icon, { name: 'close' })),
         ),
         h('input', {
           className: 'kb-detail-title', value: selected.title || '', placeholder: t('cardTitle'), 'aria-label': t('cardTitle'),
@@ -981,10 +1144,10 @@ window.__ModuleLoader__.load({
           fieldRow(t('note'), h('textarea', { className: 'kb-field-value', value: selected.note || '', placeholder: t('note'), onChange: function (e) { updateSelected({ note: e.target.value }); } })),
         ) : null,
         h('div', { className: 'kb-side-actions' },
-          !narrow ? h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, t('delete')) : null,
+          !narrow ? h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, h(Icon, { name: 'trash' }), h('span', null, t('removeCard'))) : null,
           h('button', { className: 'kb-btn', onClick: closeEditor }, t('close')),
           narrow ? h('div', { className: 'kb-side-delete' },
-            h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, t('delete')),
+            h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, h(Icon, { name: 'trash' }), h('span', null, t('removeCard'))),
           ) : null,
         ),
       ) : null;
@@ -996,17 +1159,33 @@ window.__ModuleLoader__.load({
         menu ? h('div', {
           className: 'kb-menu',
           role: 'menu',
-          'aria-label': menu.type === 'board' ? t('boardMenu') : (menu.type === 'column' ? t('deleteColumn') : t('cardMenu')),
+          'aria-label': menu.type === 'board' ? t('boardMenu') : (menu.type === 'column' ? t('columnMenu') : t('cardMenu')),
           style: { left: menu.x + 'px', top: menu.y + 'px' },
+          onKeyDown: onMenuKeyDown,
         }, menuItems().map(function (item, i) {
           return item.sep
             ? h('div', { key: 'sep' + i, className: 'kb-menu-sep' })
             : h('button', {
               key: 'item' + i, role: 'menuitem', type: 'button',
               className: 'kb-menu-item' + (item.danger ? ' danger' : ''),
-              onClick: function () { setMenu(null); item.run(); },
-            }, item.label);
+              disabled: !!item.disabled,
+              title: item.label,
+              'aria-label': item.label,
+              'data-hassub': item.hasSub ? '1' : undefined,
+              onClick: function () {
+                if (item.hasSub || item.keepOpen) { item.run(); return; }
+                closeMenu(true);
+                item.run();
+              },
+            }, h(Icon, { name: item.icon || 'more' }), h('span', null, item.label));
         })) : null,
+        toast ? h('div', { className: 'kb-toast', role: 'status' },
+          h('span', null, toast.text),
+          h('button', {
+            className: 'kb-btn kb-toast-undo', title: t('undo'),
+            onClick: function () { undo(); },
+          }, h(Icon, { name: 'undo' }), h('span', null, t('undo'))),
+        ) : null,
         h('div', { className: 'kb-top' },
           h('div', { className: 'kb-boards', role: 'tablist', 'aria-label': t('title') },
             boards.map(function (b, i) {
@@ -1034,9 +1213,23 @@ window.__ModuleLoader__.load({
                 role: 'tab', 'aria-selected': active, tabIndex: 0,
                 onClick: function () { setActiveBoard(b.id); },
                 onDoubleClick: function () { startBoardEdit(b.id); },
+                onContextMenu: function (e) {
+                  if (e.preventDefault) e.preventDefault();
+                  e.stopPropagation();
+                  const r = e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
+                    ? e.currentTarget.getBoundingClientRect() : { left: 0, bottom: 0 };
+                  openMenu('board', b.id, e.clientX || r.left, e.clientY || r.bottom + 4);
+                },
                 onKeyDown: function (e) {
                   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveBoard(b.id); return; }
                   if (e.key === 'F2') { e.preventDefault(); startBoardEdit(b.id); return; }
+                  if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                    e.preventDefault(); e.stopPropagation();
+                    const r = e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
+                      ? e.currentTarget.getBoundingClientRect() : { left: 0, bottom: 0 };
+                    openMenu('board', b.id, r.left, r.bottom + 4);
+                    return;
+                  }
                   e.stopPropagation();
                 },
               },
@@ -1052,22 +1245,22 @@ window.__ModuleLoader__.load({
                       ? e.currentTarget.getBoundingClientRect() : { left: 0, bottom: 0 };
                     openMenu('board', b.id, r.left, r.bottom + 4);
                   },
-                }, '⋯') : null,
+                }, h(Icon, { name: 'more' })) : null,
               );
             }),
-            h('button', { className: 'kb-board-add', title: t('addBoard'), 'aria-label': t('addBoard'), onClick: addBoard }, '+'),
+            h('button', { className: 'kb-board-add', title: t('addBoard'), 'aria-label': t('addBoard'), onClick: addBoard }, h(Icon, { name: 'add' })),
           ),
           h('div', { className: 'kb-search' },
             h(SearchIcon, { size: 14 }),
             h('input', { value: query, placeholder: t('search'), 'aria-label': t('search'), onChange: function (e) { setQuery(e.target.value); } }),
-            query ? h('button', { className: 'kb-icon-btn', title: t('clearSearch'), 'aria-label': t('clearSearch'), onClick: function () { setQuery(''); } }, '✕') : null,
+            query ? h('button', { className: 'kb-icon-btn', title: t('clearSearch'), 'aria-label': t('clearSearch'), onClick: function () { setQuery(''); } }, h(Icon, { name: 'close' })) : null,
           ),
         ),
         h('div', { className: 'kb-toolbar' },
           h('span', { className: 'kb-tool' }, t('dimension') + (dict === en ? ': ' : '：')),
           h('select', { className: 'kb-select', 'aria-label': t('dimension'), value: dim, onChange: function (e) { setDim(e.target.value); } },
             Object.keys(DIMS).map(function (d) { return h('option', { key: d, value: d }, t(DIMS[d].labelKey)); })),
-          canUndo ? h('button', { className: 'kb-btn', style: { marginLeft: '6px' }, onClick: undo }, t('undo')) : null,
+          canUndo ? h('button', { className: 'kb-btn', style: { marginLeft: '6px' }, title: t('undo') + ' (Ctrl+Z)', onClick: undo }, h(Icon, { name: 'undo' }), h('span', null, t('undo'))) : null,
           saveError ? h('span', { className: 'kb-saveerr', role: 'alert' }, t('saveError')) : null,
           h('span', { className: 'kb-tool', style: { marginLeft: 'auto' } }, t('hint')),
         ),
@@ -1080,7 +1273,13 @@ window.__ModuleLoader__.load({
                 setDragOver(null);
               },
             },
-            showNoMatch ? h('div', { className: 'kb-empty' }, t('noMatch')) : null,
+            showNoMatch ? h('div', { className: 'kb-empty' },
+              h('div', null, t('noMatch')),
+              h('button', {
+                className: 'kb-btn kb-btn-primary kb-empty-add',
+                onClick: function () { openComposer(columns[0]); },
+              }, h(Icon, { name: 'add' }), h('span', null, t('addFromEmpty'))),
+            ) : null,
              h('div', { className: 'kb-board' },
                 columns.map(function (value) {
                   const list = cardsOf(value);
@@ -1124,6 +1323,13 @@ window.__ModuleLoader__.load({
                       onDragEnd: onDragEnd,
                       onDragOver: allowDrop,
                       onDrop: function (e) { onColDrop(e, value); },
+                      onContextMenu: function (e) {
+                        if (e.preventDefault) e.preventDefault();
+                        e.stopPropagation();
+                        const r = e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
+                          ? e.currentTarget.getBoundingClientRect() : { left: 0, bottom: 0 };
+                        openMenu('column', value, e.clientX || r.left, e.clientY || r.bottom + 4);
+                      },
                     },
                       editing
                         ? h('input', {
@@ -1157,7 +1363,7 @@ window.__ModuleLoader__.load({
                             title: t('rename'),
                             'aria-label': t('rename'),
                             onClick: function (e) { e.stopPropagation(); startColumnEdit(value); },
-                          }, '✎'),
+                          }, h(Icon, { name: 'rename' })),
                           columns.length > 1 ? h('button', {
                             className: 'kb-col-act',
                             title: t('deleteColumn'),
@@ -1169,7 +1375,7 @@ window.__ModuleLoader__.load({
                               const r = e.currentTarget.getBoundingClientRect();
                               openMenu('column', value, r.left, r.bottom + 4);
                             },
-                          }, narrow ? '⋯' : '×') : null,
+                          }, h(Icon, { name: narrow ? 'more' : 'trash' })) : null,
                         )
                         : null,
                     ),
@@ -1193,7 +1399,11 @@ window.__ModuleLoader__.load({
                             onContextMenu: function (e) {
                               if (e.preventDefault) e.preventDefault();
                               e.stopPropagation();
-                              openMenu('card', card.id, e.clientX || 0, e.clientY || 0);
+                              const r = e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
+                                ? e.currentTarget.getBoundingClientRect() : null;
+                              openMenu('card', card.id,
+                                e.clientX || (r ? r.left + 4 : 0),
+                                e.clientY || (r ? r.bottom + 4 : 0));
                             },
                             onKeyDown: function (e) { onCardKeyDown(e, card, value, list); },
                             onDragStart: function (e) { onCardDragStart(e, card); },
@@ -1247,7 +1457,7 @@ window.__ModuleLoader__.load({
                 }),
                 dim === 'status'
                   ? h('div', { key: '__addcol', className: 'kb-col kb-col-ghost' },
-                    h('button', { className: 'kb-col-add', onClick: addColumn }, '+ ' + t('addColumn')),
+                    h('button', { className: 'kb-col-add', onClick: addColumn }, h(Icon, { name: 'add' }), h('span', null, t('addColumn'))),
                   )
                   : null,
               ),
@@ -1266,6 +1476,27 @@ window.__ModuleLoader__.load({
         h('circle', { cx: 7, cy: 7, r: 4.6, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6 }),
         h('line', { x1: 10.4, y1: 10.4, x2: 14, y2: 14, stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' }),
       );
+    }
+
+    function Icon(props) {
+      const name = props && props.name ? props.name : 'more';
+      const size = props && props.size ? props.size : 14;
+      const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' };
+      const shapes = {
+        open: [h('rect', Object.assign({ key: 'r', x: 2.5, y: 3, width: 11, height: 10, rx: 1.5 }, S)), h('path', Object.assign({ key: 'p', d: 'M5.5 6.5h5M5.5 9.5h5' }, S))],
+        duplicate: [h('rect', Object.assign({ key: 'a', x: 5.5, y: 5.5, width: 8, height: 8, rx: 1.5 }, S)), h('path', Object.assign({ key: 'b', d: 'M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5' }, S))],
+        insertAbove: [h('path', Object.assign({ key: 'a', d: 'M2.5 12.5h11' }, S)), h('path', Object.assign({ key: 'b', d: 'M8 8.5V2.5M5.5 5 8 2.5 10.5 5' }, S))],
+        insertBelow: [h('path', Object.assign({ key: 'a', d: 'M2.5 3.5h11' }, S)), h('path', Object.assign({ key: 'b', d: 'M8 7.5v6M5.5 11 8 13.5 10.5 11' }, S))],
+        move: [h('path', Object.assign({ key: 'a', d: 'M8 1.8v12.4M1.8 8h12.4' }, S)), h('path', Object.assign({ key: 'b', d: 'M6 4 8 2l2 2M6 12l2 2 2-2M4 6 2 8l2 2M12 6l2 2-2 2' }, S))],
+        trash: [h('path', Object.assign({ key: 'a', d: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.2' }, S)), h('path', Object.assign({ key: 'b', d: 'M7 7v4M9 7v4' }, S))],
+        add: [h('path', Object.assign({ key: 'a', d: 'M8 3v10M3 8h10' }, S))],
+        rename: [h('path', Object.assign({ key: 'a', d: 'M11.2 2.9a1.4 1.4 0 0 1 2 2L6 12l-2.8.8L4 10z' }, S))],
+        more: [h('circle', Object.assign({ key: 'a', cx: 3.5, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' })), h('circle', Object.assign({ key: 'b', cx: 8, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' })), h('circle', Object.assign({ key: 'c', cx: 12.5, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' }))],
+        back: [h('path', Object.assign({ key: 'a', d: 'M7 3 2.5 8 7 13M2.5 8H13' }, S))],
+        undo: [h('path', Object.assign({ key: 'a', d: 'M3 7a5.2 5.2 0 1 1 .7 4.3' }, S)), h('path', Object.assign({ key: 'b', d: 'M3 3.5V7h3.5' }, S))],
+        close: [h('path', Object.assign({ key: 'a', d: 'M4 4l8 8M12 4l-8 8' }, S))],
+      };
+      return h('svg', { viewBox: '0 0 16 16', width: size, height: size, className: 'kb-icon', 'aria-hidden': true }, shapes[name] || shapes.more);
     }
 
     function PanelIcon(props) {
