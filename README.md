@@ -26,17 +26,15 @@
 
 ## 安装
 
-在 DSH 里打开 **插件 → 添加插件**，填入完整包名后安装：
-
-```
-@frank-zzzzz/dsh-kanban
-```
-
-也可以填 GitHub 仓库地址直接安装（把下面地址换成实际仓库）：
+在 DSH 里打开 **插件 → 添加插件**，填入 GitHub 仓库地址安装：
 
 ```
 git+https://github.com/Frank-Zzzzz/dsh-kanban.git
 ```
+
+仓库为公开，无需登录或 token。
+
+> 注：npm 包名 `@frank-zzzzz/dsh-kanban` 目前尚未发布到 npm registry，按包名安装会失败。发布前请统一使用上面的 GitHub 地址。
 
 装好后启用插件，重新打开界面，在左侧栏底部点击「看板」图标即可打开；右侧栏入口见上一节。
 
