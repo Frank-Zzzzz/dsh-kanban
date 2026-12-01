@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "@frank-zzzzz/dsh-kanban",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "type": "module",
   "description": "A personal kanban board for DSH with switchable grouping dimensions, drag-and-drop ordering, and local persistence.",
   "license": "MIT",
