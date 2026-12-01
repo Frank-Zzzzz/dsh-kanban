@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/kanban',
+  id: '@frank-zzzzz/dsh-kanban',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
         }
       } catch (_) {}
     }
-    const LOCALE_NS = '@local/kanban';
+    const LOCALE_NS = '@frank-zzzzz/dsh-kanban';
 
     const zh = {
       panel: '看板', title: '我的看板', dimension: '分组依据',
