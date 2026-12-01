@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
       composerHint: '回车创建 · Esc 取消 · 点别处存为「未命名记录」',
       createdUntitled: '已创建「未命名记录」',
       undoDone: '已撤销', redoDone: '已重做', redo: '重做', dropHere: '松手放到这里',
+      noBoards: '暂无看板', noBoardsHint: '点「新建看板」开始',
     };
     const en = {
       panel: 'Kanban', title: 'My board', dimension: 'Group by',
@@ -75,6 +76,7 @@ window.__ModuleLoader__.load({
       composerHint: 'Enter to create · Esc to cancel · clicking away saves as “Untitled record”',
       createdUntitled: 'Created “Untitled record”',
       undoDone: 'Undone', redoDone: 'Redone', redo: 'Redo', dropHere: 'Drop here',
+      noBoards: 'No boards', noBoardsHint: 'Press “New board” to start',
     };
 
     let dict = zh;
@@ -139,7 +141,9 @@ window.__ModuleLoader__.load({
         out.push({ id: id, title: String((board && board.title) || ''), columns: readColumns(board) });
       }
       if (raw && Array.isArray(raw.boards)) raw.boards.forEach(function (b) { if (b && typeof b === 'object') push(b); });
-      if (!out.length) push({ id: DEFAULT_BOARD_ID, title: '', columns: readColumns(raw) });
+      // 允许 boards:[] —— 最后一个看板删掉后不再自动补默认看板。
+      // 只有「旧数据没有 boards 字段」这种升级场景才补默认看板，避免老数据丢失。
+      if (!out.length && !(raw && Array.isArray(raw.boards))) push({ id: DEFAULT_BOARD_ID, title: '', columns: readColumns(raw) });
       return out;
     }
 
@@ -179,7 +183,9 @@ window.__ModuleLoader__.load({
         const id = String(c.id || uid());
         if (seen[id]) return;
         seen[id] = 1;
+        // 没有看板时不再兜底到 boardIds[0]，这些卡片直接丢弃（看板都没了）
         const boardId = boardIds.indexOf(c.boardId) >= 0 ? c.boardId : boardIds[0];
+        if (!boardId) return;
         const columnIds = boards[boardIds.indexOf(boardId)].columns.map(function (x) { return x.id; });
         cards.push({
           id: id,
@@ -218,7 +224,7 @@ window.__ModuleLoader__.load({
         vals.forEach(function (v) { if (order.indexOf(v) < 0) order.push(v); });
         columnOrder[dim] = order;
       });
-      const activeBoardId = boardIds.indexOf(raw.activeBoardId) >= 0 ? raw.activeBoardId : boardIds[0];
+      const activeBoardId = boardIds.indexOf(raw.activeBoardId) >= 0 ? raw.activeBoardId : (boardIds[0] || '');
       return { boards: boards, activeBoardId: activeBoardId, cards: cards, cardOrder: cardOrder, dimension: dimension, columnOrder: columnOrder };
     }
 
@@ -250,16 +256,16 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = [
-      '.kb-root{display:flex;flex-direction:column;height:100%;box-sizing:border-box;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:inherit;overflow:hidden;position:relative}',
+      '.kb-root{display:flex;flex-direction:column;height:100%;box-sizing:border-box;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:inherit;overflow:hidden;position:relative;color-scheme:light dark}',
       '.kb-root :focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
-      '.kb-top{display:flex;align-items:center;gap:14px;padding:14px 18px 10px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.kb-top{display:flex;align-items:center;gap:10px;padding:14px 18px 10px;flex-wrap:nowrap;min-width:0;border-bottom:1px solid var(--dsw-alias-border-l1)}',
       '.kb-boards{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}',
       '.kb-boards::-webkit-scrollbar{display:none}',
       '.kb-board-tab{display:flex;align-items:center;gap:4px;padding:5px 9px;border-radius:7px;font-size:13px;color:var(--dsw-alias-label-secondary);cursor:pointer;white-space:nowrap;border:1px solid transparent;max-width:220px}',
       '.kb-board-tab:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.kb-board-tab.active{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent);color:var(--dsw-alias-label-primary);font-weight:600}',
       '.kb-board-label{overflow:hidden;text-overflow:ellipsis}',
-      '.kb-board-more{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:13px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer;opacity:0;transition:opacity .12s}',
+      '.kb-board-more{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:0;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer;opacity:0;transition:opacity .12s}',
       '.kb-board-tab:hover .kb-board-more,.kb-board-tab.active .kb-board-more,.kb-board-more:focus-visible{opacity:1}',
       '.kb-board-more:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.kb-menu{position:fixed;z-index:40;min-width:172px;max-height:calc(100vh - 16px);overflow:auto;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 10px 28px rgba(0,0,0,.45)}',
@@ -269,13 +275,13 @@ window.__ModuleLoader__.load({
       '.kb-menu-item:disabled,.kb-icon-btn:disabled,.kb-col-act:disabled,.kb-board-more:disabled{opacity:.42;cursor:default;background:transparent}',
       '.kb-menu-item:disabled:hover,.kb-icon-btn:disabled:hover,.kb-col-act:disabled:hover,.kb-board-more:disabled:hover{background:transparent}',
       '.kb-menu-item:focus-visible,.kb-icon-btn:focus-visible,.kb-col-act:focus-visible,.kb-board-more:focus-visible,.kb-board-add:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
-      '.kb-menu-item .kb-icon{flex:none;color:var(--dsw-alias-label-secondary)}',
+      '.kb-menu-item .kb-icon{flex:none;width:16px;height:16px;color:var(--dsw-alias-label-secondary)}',
       '.kb-menu-sep{height:1px;margin:4px 6px;background:var(--dsw-alias-border-l1)}',
       '.kb-board-input{font-size:13px;font-weight:600;padding:4px 8px;border-radius:7px;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;width:130px}',
       '.kb-board-add{flex:none;width:auto;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 8px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:12px;line-height:1;cursor:pointer;font-family:inherit;white-space:nowrap}',
       '.kb-board-add:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover)}',
-      '.kb-search{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:4px 8px}',
-      '.kb-search input{border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;width:150px;font-family:inherit}',
+      '.kb-search{flex:0 1 auto;min-width:0;margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:4px 8px}',
+      '.kb-search input{border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;width:150px;min-width:0;max-width:150px;font-family:inherit}',
       '.kb-search input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
       '.kb-search input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.8}',
       '.kb-search .kb-icon{flex:none;color:var(--dsw-alias-label-secondary)}',
@@ -288,15 +294,27 @@ window.__ModuleLoader__.load({
       '.kb-toast{position:absolute;right:18px;bottom:16px;z-index:35;display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 6px 20px rgba(0,0,0,.4);font-size:12px;color:var(--dsw-alias-label-primary)}',
       '.kb-toast-undo{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;font-size:12px}',
       '.kb-main{display:flex;flex:1;min-height:0;position:relative}',
-      '.kb-board-wrap{flex:1;overflow:auto;padding:12px 18px 18px;min-width:0}',
-      '.kb-board{display:flex;gap:12px;align-items:stretch;min-height:100%}',
-      '.kb-col{flex:0 0 258px;min-width:220px;display:flex;flex-direction:column;height:100%;max-height:none;min-height:0}',
+      '.kb-board-wrap{flex:1;overflow:auto;overflow-x:auto;overflow-y:auto;padding:12px 18px 18px;min-width:0;min-height:0;position:relative}',
+      '.kb-board{display:flex;gap:12px;align-items:stretch;height:100%;min-height:100%;width:max-content;min-width:100%;box-sizing:border-box}',
+      '.kb-col{flex:0 0 258px;min-width:220px;display:flex;flex-direction:column;height:auto;align-self:stretch;max-height:100%;min-height:0;position:relative}',
       '.kb-col.colbody-over .kb-col-body{outline:2px dashed color-mix(in srgb,var(--dsw-alias-brand-primary) 65%,transparent);outline-offset:-2px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1))}',
       '.kb-col.kb-col-dragging{opacity:.5}',
       '.kb-col.kb-col-dragging .kb-col-head{cursor:grabbing}',
       '.kb-col.kb-col-dragging .kb-col-head:hover .kb-col-acts{opacity:0}',
-      '.kb-col.kb-col-ph{flex:0 0 14px;min-width:14px;min-height:120px;align-self:stretch;position:relative}',
-      '.kb-col.kb-col-ph::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;border-radius:2px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 88%,transparent)}',
+      '.kb-drop-line{position:absolute;z-index:3;pointer-events:none;background:var(--dsw-alias-brand-primary);border-radius:1px}',
+      '.kb-drop-line.h{left:-4px;right:-4px;height:2px}',
+      '.kb-drop-line.h.top{top:-3px}',
+      '.kb-drop-line.h.bottom{bottom:-3px}',
+      '.kb-col-ph{position:absolute;top:0;bottom:0;width:2px;z-index:3;pointer-events:none;background:var(--dsw-alias-brand-primary);border-radius:1px}',
+      '.kb-col-ph.ph-before{left:-2px}',
+      '.kb-col-ph.ph-after{right:-2px}',
+      '.kb-drop-dot{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary)}',
+      '.kb-drop-line.h .kb-drop-dot{top:-2px}',
+      '.kb-drop-line.h .kb-drop-dot.a{left:-3px}',
+      '.kb-drop-line.h .kb-drop-dot.b{right:-3px}',
+      '.kb-col-ph .kb-drop-dot{left:-2px}',
+      '.kb-col-ph .kb-drop-dot.a{top:-3px}',
+      '.kb-col-ph .kb-drop-dot.b{bottom:-3px}',
       '.kb-col-head{display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:grab;user-select:none;border-radius:6px 6px 0 0;background:var(--dsw-alias-bg-layer-1)}',
       '.kb-col.colhead-over .kb-col-head{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1))}',
       '.kb-badge{display:inline-flex;align-items:center;max-width:170px;overflow:hidden;text-overflow:ellipsis;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}',
@@ -322,9 +340,14 @@ window.__ModuleLoader__.load({
       '.kb-card.selected:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 20%,var(--dsw-alias-bg-layer-2));border-color:var(--dsw-alias-brand-primary)}',
       '.kb-card.selected .kb-card-title{color:var(--dsw-alias-label-primary);font-weight:600}',
       '.kb-card.kb-dragging{opacity:.4;cursor:grabbing;border-style:dashed}',
-      '.kb-card.drag-over-top::before,.kb-card.drag-over-bottom::after{content:"";position:absolute;left:-1px;right:-1px;height:3px;border-radius:3px;background:var(--dsw-alias-brand-primary);box-shadow:0 0 6px color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent)}',
-      '.kb-card.drag-over-top::before{top:-6px}',
-      '.kb-card.drag-over-bottom::after{bottom:-6px}',
+      '.kb-card.drag-over-top::before,.kb-card.drag-over-bottom::after{content:"";position:absolute;left:-4px;right:-4px;height:2px;border-radius:1px;background:var(--dsw-alias-brand-primary)}',
+      '.kb-card.drag-over-top::before{top:-3px}',
+      '.kb-card.drag-over-bottom::after{bottom:-3px}',
+      '.kb-card-drop-dot{position:absolute;z-index:3;pointer-events:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary)}',
+      '.kb-card-drop-dot.top{top:-5px}',
+      '.kb-card-drop-dot.bottom{bottom:-5px}',
+      '.kb-card-drop-dot.a{left:-7px}',
+      '.kb-card-drop-dot.b{right:-7px}',
       '.kb-card:focus-visible{outline:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 70%,transparent);outline-offset:1px}',
       '.kb-card.selected:focus-visible{outline-offset:2px}',
       '.kb-card-title{font-size:13px;line-height:1.4;color:var(--dsw-alias-label-primary);word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
@@ -338,21 +361,24 @@ window.__ModuleLoader__.load({
       '.kb-add:hover,.kb-add:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l1)}',
       '.kb-add-icon{display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;flex:none;border:1px solid currentColor;border-radius:50%;font-size:0}',
       '.kb-add-icon::before,.kb-add-icon::after{content:"";grid-area:1/1;background:currentColor;border-radius:1px}',
-      '.kb-add-icon::before{width:6px;height:2px}',
-      '.kb-add-icon::after{width:2px;height:6px}',
+      '.kb-add-icon::before{width:6px;height:1.6px}',
+      '.kb-add-icon::after{width:1.6px;height:6px}',
       '.kb-composer{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border:1px solid var(--dsw-alias-brand-primary);border-radius:8px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent)}',
       '.kb-composer-input{width:100%;box-sizing:border-box;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.4;font-family:inherit;padding:2px;resize:none;min-height:22px}',
       '.kb-composer-input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:4px}',
       '.kb-composer-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.8}',
       '.kb-composer-hint{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.4}',
       '.kb-empty{font-size:12px;color:var(--dsw-alias-label-secondary);text-align:center;padding:14px 4px;opacity:.9}',
+      '.kb-empty-boards{display:flex;flex-direction:column;align-items:center;gap:10px;padding:56px 16px;font-size:13px}',
+      '.kb-empty-hint{font-size:12px;color:var(--dsw-alias-label-secondary);opacity:.85}',
       '.kb-empty-col{margin:auto;padding:8px 4px}',
       '.kb-empty-add{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:5px 11px;min-height:24px;font-size:12px}',
-      '.kb-side{width:320px;flex:0 0 320px;max-width:45%;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow:auto;display:flex;flex-direction:column}',
+      '.kb-side{width:320px;flex:0 0 320px;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow:auto;display:flex;flex-direction:column}',
       '.kb-side-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--dsw-alias-border-l1);position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);z-index:1}',
       '.kb-side-title{font-size:14px;font-weight:600;flex:1}',
-      '.kb-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:24px;min-height:24px;background:transparent;border:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:15px;padding:4px 8px;border-radius:5px;font-family:inherit}',
+      '.kb-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:28px;min-height:28px;background:transparent;border:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:0;line-height:1;padding:0;border-radius:5px;font-family:inherit}',
       '.kb-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.kb-icon-btn.has-text{font-size:15px;padding:4px 8px}',
       '.kb-field{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
       '.kb-field-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);font-weight:500}',
       '.kb-field-value{font-size:13px;color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l2);border-radius:6px;padding:5px 7px;min-height:32px;background:var(--dsw-alias-bg-layer-2);width:100%;box-sizing:border-box;font-family:inherit}',
@@ -369,7 +395,11 @@ window.__ModuleLoader__.load({
       '.kb-btn-primary:hover,.kb-btn-primary:focus-visible{background:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);border-color:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);box-shadow:0 2px 10px rgba(0,0,0,.35)}',
       '.kb-btn-danger{color:#e05252;border-color:#e0525266;background:transparent}',
       '.kb-select{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit}',
-      '.kb-icon{display:block;color:currentColor}',
+      '.kb-select option,select.kb-field-value option{background-color:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
+      '.kb-select option:checked,select.kb-field-value option:checked{background-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}',
+      '.kb-select,.kb-field-value{color-scheme:inherit}',
+      '.kb-icon{flex:none;width:16px;height:16px;display:block;color:currentColor}',
+      '.kb-panel-icon{flex:none;width:20px;height:20px;display:block;color:currentColor}',
       '.kb-search-mark{background:rgba(232,163,61,.35);border-radius:2px}',
       '.kb-detail-title{font-size:17px;font-weight:600;line-height:1.35;color:var(--dsw-alias-label-primary);border:1px solid transparent;border-radius:5px;padding:5px 6px;min-height:36px;background:transparent;width:calc(100% - 16px);box-sizing:border-box;font-family:inherit;margin:0 8px;padding-left:12px}',
       '.kb-detail-title:hover{border-color:var(--dsw-alias-border-l2)}',
@@ -380,7 +410,6 @@ window.__ModuleLoader__.load({
       '.kb-more-body{border-top:1px solid var(--dsw-alias-border-l1)}',
       '.kb-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:9;cursor:pointer}',
       '.kb-side.overlay{position:absolute;top:0;right:0;bottom:0;width:min(360px,92%);max-width:none;z-index:10;box-shadow:-8px 0 24px rgba(0,0,0,.35)}',
-      '@media(max-width:700px){.kb-side:not(.overlay){position:absolute;right:0;top:0;bottom:0;width:min(320px,92%);max-width:none;z-index:10;box-shadow:-4px 0 18px rgba(0,0,0,.35)}}',
     ].join('\n');
 
     function columnDef(v, cols) {
@@ -517,12 +546,26 @@ window.__ModuleLoader__.load({
       }, [anchor]);
 
       useEffect(function () {
-        if (typeof window.matchMedia !== 'function') return;
-        const mq = window.matchMedia('(max-width:700px)');
-        const fn = function () { setNarrow(!!mq.matches); };
-        fn();
-        if (mq.addEventListener) { mq.addEventListener('change', fn); return function () { mq.removeEventListener('change', fn); }; }
-      }, []);
+        const el = rootRef.current;
+        if (typeof ResizeObserver !== 'function') {
+          if (el || (typeof window !== 'undefined' && typeof window.matchMedia === 'function')) {
+            const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width:700px)') : null;
+            const fn = function () { setNarrow(mq ? !!mq.matches : false); };
+            fn();
+            if (mq && mq.addEventListener) { mq.addEventListener('change', fn); return function () { mq.removeEventListener('change', fn); }; }
+          }
+          return;
+        }
+        if (!el) return;
+        const ro = new ResizeObserver(function (entries) {
+          const w = entries && entries[0] ? entries[0].contentRect.width : el.clientWidth;
+          setNarrow(w < 700);
+        });
+        ro.observe(el);
+        setNarrow(el.clientWidth < 700);
+        return function () { ro.disconnect(); };
+        // state 就绪后 rootRef 才挂上，依赖 !!state 让观察器在节点存在时重新绑定
+      }, [!!state]);
 
       useEffect(function () {
         if (typeof window.addEventListener !== 'function') return;
@@ -596,16 +639,16 @@ window.__ModuleLoader__.load({
       const dim = state && Object.prototype.hasOwnProperty.call(DIMS, state.dimension) ? state.dimension : 'status';
       const dimDef = DIMS[dim];
       const field = dimDef.field;
-      const boards = state && Array.isArray(state.boards) && state.boards.length ? state.boards : [defaultBoard()];
-      const activeId = state && boards.some(function (b) { return b.id === state.activeBoardId; })
+      const boards = state && Array.isArray(state.boards) ? state.boards : [];
+      const activeId = boards.some(function (b) { return b.id === (state && state.activeBoardId); })
         ? state.activeBoardId
-        : boards[0].id;
-      const board = boards.find(function (b) { return b.id === activeId; }) || boards[0];
-      const colDefs = Array.isArray(board.columns) ? board.columns : defaultColumns();
+        : (boards[0] ? boards[0].id : '');
+      const board = boards.find(function (b) { return b.id === activeId; }) || null;
+      const colDefs = board && Array.isArray(board.columns) ? board.columns : [];
       const colIds = colDefs.map(function (c) { return c.id; });
       const baseValues = dim === 'status' ? colIds : (dimDef.values || projectValues(state ? state.cards : []));
       const hasBlank = dim === 'priority' && ((composer && composer.value === '') || (!!state && state.cards.some(function (c) {
-        return c.boardId === board.id && !c.priority;
+        return board && c.boardId === board.id && !c.priority;
       })));
       const values = hasBlank ? baseValues.concat(['']) : baseValues;
       const columns = dim === 'status'
@@ -614,7 +657,7 @@ window.__ModuleLoader__.load({
       values.forEach(function (v) { if (columns.indexOf(v) < 0) columns.push(v); });
 
       function cardsOf(value) {
-        if (!state) return [];
+        if (!state || !board) return [];
         return state.cardOrder.map(function (id) {
           return state.cards.find(function (c) { return c.id === id; });
         }).filter(function (c) {
@@ -624,14 +667,14 @@ window.__ModuleLoader__.load({
         });
       }
       function totalOf(value) {
-        if (!state) return 0;
+        if (!state || !board) return 0;
         return state.cardOrder.filter(function (id) {
           const c = state.cards.find(function (x) { return x.id === id; });
           return c && c.boardId === board.id && c[field] === value;
         }).length;
       }
       function anyMatch() {
-        if (!state || !query) return true;
+        if (!state || !board || !query) return true;
         return state.cards.some(function (c) {
           if (c.boardId !== board.id) return false;
           if (c.id === newCardId) return true;
@@ -669,6 +712,7 @@ window.__ModuleLoader__.load({
       }
       function commitComposer(autoCreate) {
         if (!composer || composerDoneRef.current) return;
+        if (!board) return;
         const raw = String(composer.text || '').trim();
         const title = raw || (autoCreate ? t('untitled') : '');
         if (!title) return;
@@ -792,7 +836,7 @@ window.__ModuleLoader__.load({
             { label: t('duplicate'), icon: 'duplicate', run: function () { duplicateBoard(menu.id); } },
           ];
           items.push({ sep: true });
-          items.push({ label: t('deleteBoard'), icon: 'trash', danger: true, disabled: boards.length <= 1, run: function () { removeBoard(menu.id); } });
+          items.push({ label: t('deleteBoard'), icon: 'trash', danger: true, run: function () { removeBoard(menu.id); } });
           return items;
         }
         if (menu.type === 'column') {
@@ -864,7 +908,7 @@ window.__ModuleLoader__.load({
       function withColumns(nextCols) {
         return Object.assign({}, state, {
           boards: boards.map(function (b) {
-            return b.id === board.id ? Object.assign({}, b, { columns: nextCols }) : b;
+            return board && b.id === board.id ? Object.assign({}, b, { columns: nextCols }) : b;
           }),
         });
       }
@@ -892,22 +936,22 @@ window.__ModuleLoader__.load({
         const fallback = rest[0].id;
         commit(normalize(Object.assign({}, withColumns(rest), {
           cards: state.cards.map(function (c) {
-            return c.boardId === board.id && c.status === value ? Object.assign({}, c, { status: fallback, updatedAt: new Date().toISOString() }) : c;
+            return board && c.boardId === board.id && c.status === value ? Object.assign({}, c, { status: fallback, updatedAt: new Date().toISOString() }) : c;
           }),
         })));
         if (colEdit && colEdit.id === value) setColEdit(null);
       }
-      function moveColumn(srcValue, targetValue) {
+      function moveColumn(srcValue, targetValue, insertAfter) {
         const moved = columnDef(srcValue, colDefs);
         if (!moved) return;
         const rest = colDefs.filter(function (c) { return c.id !== srcValue; });
         const ti = rest.findIndex(function (c) { return c.id === targetValue; });
-        rest.splice(ti >= 0 ? ti : rest.length, 0, moved);
+        rest.splice(ti >= 0 ? ti + (insertAfter ? 1 : 0) : rest.length, 0, moved);
         commit(normalize(withColumns(rest)));
       }
 
       function setActiveBoard(id) {
-        if (!state || !id || id === board.id) return;
+        if (!state || !id || (board && id === board.id)) return;
         const sel = selectedId ? state.cards.find(function (c) { return c.id === selectedId; }) : null;
         if (sel && sel.boardId !== id) { setSelectedId(null); setShowMore(false); }
         setBoardEdit(null);
@@ -938,14 +982,14 @@ window.__ModuleLoader__.load({
         setBoardEdit({ id: id, draft: '' });
       }
       function removeBoard(id) {
-        if (!state || boards.length <= 1) return;
+        if (!state) return;
         if (window.confirm && !window.confirm(t('confirmDeleteBoard'))) return;
         const rest = boards.filter(function (b) { return b.id !== id; });
         const drop = Object.create(null);
         state.cards.forEach(function (c) { if (c.boardId === id) drop[c.id] = 1; });
         commit(normalize(Object.assign({}, state, {
           boards: rest,
-          activeBoardId: id === board.id ? rest[0].id : board.id,
+          activeBoardId: id === (board && board.id) ? (rest[0] ? rest[0].id : '') : (board ? board.id : ''),
           cards: state.cards.filter(function (c) { return !drop[c.id]; }),
           cardOrder: state.cardOrder.filter(function (cid) { return !drop[cid]; }),
         })));
@@ -1012,7 +1056,7 @@ window.__ModuleLoader__.load({
         setTimeout(function () { if (ghost.parentNode) ghost.parentNode.removeChild(ghost); }, 0);
       }
       function onColDragStart(e, value) {
-        dragRef.current = { type: 'column', value: value };
+        dragRef.current = { type: 'column', value: value, half: 'before' };
         setDragOver(null);
         setDraggingCol(value);
         columnDragImage(e);
@@ -1050,17 +1094,24 @@ window.__ModuleLoader__.load({
         e.stopPropagation();
         const src = dragRef.current;
         if (src && src.type === 'card') { onColBodyDrop(e, columnValue); return; }
-        if (!src || src.type !== 'column' || src.value === columnValue) return;
+        if (!src || src.type !== 'column') return;
+        applyColumnMove(src.value, columnValue, src.half === 'after');
+      }
+      function applyColumnMove(srcValue, columnValue, after) {
         setDragOver(null);
         dragRef.current = null;
-        if (dim === 'status') { moveColumn(src.value, columnValue); return; }
+        if (!srcValue || srcValue === columnValue) return;
+        if (dim === 'status') { moveColumn(srcValue, columnValue, after); return; }
         const next = Object.assign({}, state, { columnOrder: Object.assign({}, state.columnOrder) });
-        const order = next.columnOrder[dim].filter(function (v) { return v !== src.value; });
+        const order = next.columnOrder[dim].filter(function (v) { return v !== srcValue; });
         const ti = order.indexOf(columnValue);
-        if (ti >= 0) order.splice(ti, 0, src.value);
-        else order.push(src.value);
+        if (ti >= 0) order.splice(ti + (after ? 1 : 0), 0, srcValue);
+        else order.push(srcValue);
         next.columnOrder[dim] = order;
         commit(next);
+      }
+      function lastColumnValue() {
+        return columns.length ? columns[columns.length - 1] : null;
       }
       function onCardKeyDown(e, card, value, list) {
         if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
@@ -1231,10 +1282,10 @@ window.__ModuleLoader__.load({
         ) : null,
         h('div', { className: 'kb-top' },
           h('div', { className: 'kb-boards', role: 'tablist', 'aria-label': t('title'),
-            onContextMenu: function (e) { menuAt('board', board.id, e); },
+            onContextMenu: function (e) { if (board) menuAt('board', board.id, e); },
           },
             boards.map(function (b, i) {
-              const active = b.id === board.id;
+              const active = !!board && b.id === board.id;
               if (boardEdit && boardEdit.id === b.id) {
                 return h('input', {
                   key: b.id, className: 'kb-board-input', value: boardEdit.draft, autoFocus: true,
@@ -1297,13 +1348,13 @@ window.__ModuleLoader__.load({
           ),
           h('div', { className: 'kb-search' },
             h(SearchIcon, null),
-            h('input', { value: query, placeholder: t('search'), 'aria-label': t('search'), onChange: function (e) { setQuery(e.target.value); } }),
+            h('input', { value: query, placeholder: t('search'), 'aria-label': t('search'), disabled: !board, onChange: function (e) { setQuery(e.target.value); } }),
             query ? h('button', { className: 'kb-icon-btn', title: t('clearSearch'), 'aria-label': t('clearSearch'), onClick: function () { setQuery(''); } }, h(Icon, { name: 'close' })) : null,
           ),
         ),
         h('div', { className: 'kb-toolbar' },
           h('span', { className: 'kb-tool' }, t('dimension') + (dict === en ? ': ' : '：')),
-          h('select', { className: 'kb-select', 'aria-label': t('dimension'), value: dim, onChange: function (e) { setDim(e.target.value); } },
+          h('select', { className: 'kb-select', 'aria-label': t('dimension'), value: dim, disabled: !board, onChange: function (e) { setDim(e.target.value); } },
             Object.keys(DIMS).map(function (d) { return h('option', { key: d, value: d }, t(DIMS[d].labelKey)); })),
           saveError ? h('span', { className: 'kb-saveerr', role: 'alert' }, t('saveError')) : null,
           h('div', { className: 'kb-toolbar-history' },
@@ -1322,14 +1373,33 @@ window.__ModuleLoader__.load({
         h('div', { className: 'kb-main' },
           h('div', {
               className: 'kb-board-wrap',
-              onContextMenu: function (e) { menuAt('board', board.id, e); },
+              onContextMenu: function (e) { if (board) menuAt('board', board.id, e); },
               onDragOver: function (e) {
                 allowDrop(e);
                 const el = e.currentTarget;
-                if (!el || !dragRef.current || dragRef.current.type !== 'card') return;
+                const src = dragRef.current;
+                if (!el || !src) return;
                 const r = el.getBoundingClientRect();
                 if (e.clientX > r.right - 64) el.scrollLeft += 18;
                 else if (e.clientX < r.left + 64) el.scrollLeft -= 18;
+                // 空白区（最后一列右侧）也是合法落点：列拖拽追加到末尾
+                if (src.type === 'column') {
+                  const last = lastColumnValue();
+                  const overCol = e.target && e.target.closest && e.target.closest('.kb-col');
+                  if (last && src.value !== last && !overCol) {
+                    src.half = 'after';
+                    const key = 'colhead:' + last + ':after';
+                    if (dragOver !== key) setDragOver(key);
+                  }
+                }
+              },
+              onDrop: function (e) {
+                const src = dragRef.current;
+                if (!src || src.type !== 'column') return;
+                const last = lastColumnValue();
+                if (!last || src.value === last) return;
+                e.preventDefault();
+                applyColumnMove(src.value, last, true);
               },
               onDragLeave: function (e) {
                 const to = e.relatedTarget;
@@ -1344,8 +1414,16 @@ window.__ModuleLoader__.load({
                 onClick: function () { openComposer(columns[0]); },
               }, h(Icon, { name: 'add' }), h('span', null, t('addFromEmpty'))),
             ) : null,
+            !board ? h('div', { className: 'kb-empty kb-empty-boards' },
+              h('div', null, t('noBoards')),
+              h('div', { className: 'kb-empty-hint' }, t('noBoardsHint')),
+              h('button', {
+                className: 'kb-btn kb-btn-primary kb-empty-add',
+                onClick: addBoard,
+              }, h(Icon, { name: 'add' }), h('span', null, t('addBoard'))),
+            ) : null,
              h('div', { className: 'kb-board' },
-                columns.map(function (value) {
+                board ? columns.map(function (value) {
                   const list = cardsOf(value);
                   const total = totalOf(value);
                   const count = query ? (list.length + '/' + total) : String(total);
@@ -1354,12 +1432,15 @@ window.__ModuleLoader__.load({
                   const hereAt = function (beforeId) {
                     return !!composer && composer.value === value && (composer.beforeId || null) === (beforeId || null);
                   };
+                  const colHeadKey = 'colhead:' + value + ':';
+                  const colOver = !!(dragOver && dragOver.indexOf(colHeadKey) === 0);
+                  const colHalf = colOver ? (dragOver.slice(colHeadKey.length) === 'after' ? 'after' : 'before') : '';
                   const node = h('div', {
                     key: value,
                     className: 'kb-col'
                       + (draggingCol === value ? ' kb-col-dragging' : '')
                       + (dragOver === 'colbody:' + value ? ' colbody-over' : '')
-                      + (dragOver === 'colhead:' + value ? ' colhead-over' : ''),
+                      + (colOver ? ' colhead-over' : ''),
                     role: 'region', 'aria-label': valueLabel(value, dim, colDefs),
                     onDragOver: function (e) {
                       allowDrop(e);
@@ -1369,17 +1450,37 @@ window.__ModuleLoader__.load({
                         if (dragOver !== 'colbody:' + value) setDragOver('colbody:' + value);
                       } else if (src.type === 'column') {
                         if (src.value === value) { if (dragOver !== null) setDragOver(null); return; }
-                        if (dragOver !== 'colhead:' + value) setDragOver('colhead:' + value);
+                        // 按指针相对列竖直中线分前后半区，右半区=插到该列之后（支持插到最右末尾）
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const half = e.clientX > rect.left + rect.width / 2 ? 'after' : 'before';
+                        src.half = half;
+                        const key = colHeadKey + half;
+                        if (dragOver !== key) setDragOver(key);
                       }
                     },
                     onDragLeave: function () {
-                      if (!dragRef.current || dragRef.current.type !== 'card') return;
-                      setDragOver(function (prev) {
-                        return (prev === 'colbody:' + value || prev === 'colhead:' + value) ? null : prev;
-                      });
+                      const src = dragRef.current;
+                      if (!src) return;
+                      if (src.type === 'card') {
+                        setDragOver(function (prev) {
+                          return (prev === 'colbody:' + value || prev === colHeadKey + 'before' || prev === colHeadKey + 'after') ? null : prev;
+                        });
+                        return;
+                      }
+                      setDragOver(function (prev) { return prev === colHeadKey + 'before' || prev === colHeadKey + 'after' ? null : prev; });
                     },
-                    onDrop: function (e) { onColBodyDrop(e, value); },
+                    onDrop: function (e) { onColDrop(e, value); },
                   },
+                    colOver ? h('div', {
+                      key: 'ph',
+                      className: 'kb-col-ph ph-' + colHalf,
+                      'aria-hidden': 'true',
+                      onDragOver: function (e) { allowDrop(e); if (dragOver !== colHeadKey + colHalf) setDragOver(colHeadKey + colHalf); },
+                      onDrop: function (e) { onColDrop(e, value); },
+                    },
+                      h('span', { className: 'kb-drop-dot a' }),
+                      h('span', { className: 'kb-drop-dot b' }),
+                    ) : null,
                     h('div', {
                       className: 'kb-col-head',
                       draggable: !editing,
@@ -1512,31 +1613,21 @@ window.__ModuleLoader__.load({
                               card.owner ? h('span', { className: 'kb-chip-plain' }, '@' + highlight(card.owner, query)) : null,
                               card.due ? h('span', { className: 'kb-chip-plain' }, card.due) : null,
                             ) : null,
+                            mark ? h('span', { className: 'kb-card-drop-dot ' + (mark === ' drag-over-bottom' ? 'bottom' : 'top') + ' a', 'aria-hidden': 'true' }) : null,
+                            mark ? h('span', { className: 'kb-card-drop-dot ' + (mark === ' drag-over-bottom' ? 'bottom' : 'top') + ' b', 'aria-hidden': 'true' }) : null,
                           );
                           return hereAt(card.id) ? [composerNode(), node] : node;
                         }),
                       hereAt(null) ? composerNode() : null,
                       h('button', { className: 'kb-add', onClick: function () { if (composer && composer.value === value) return; openComposer(value); } },
-                         h('span', { className: 'kb-add-icon', 'aria-hidden': 'true' }), t('add')),
+                         h(Icon, { name: 'add' }), t('add')),
                     ),
                   );
-                  const dropHere = dragOver === 'colhead:' + value && !!draggingCol && draggingCol !== value;
-                  return dropHere
-                    ? [h('div', {
-                      key: 'ph:' + value,
-                      className: 'kb-col kb-col-ph',
-                      'aria-hidden': 'true',
-                      onDragOver: function (e) {
-                        allowDrop(e);
-                        if (dragOver !== 'colhead:' + value) setDragOver('colhead:' + value);
-                      },
-                      onDrop: function (e) { onColDrop(e, value); },
-                    }), node]
-                    : node;
-                }),
-                dim === 'status'
+                  return node;
+                }) : null,
+                dim === 'status' && board
                   ? h('div', { key: '__addcol', className: 'kb-col kb-col-ghost',
-                    onContextMenu: function (e) { menuAt('board', board.id, e); },
+                    onContextMenu: function (e) { if (board) menuAt('board', board.id, e); },
                   },
                     h('button', { className: 'kb-col-add', onClick: addColumn }, h(Icon, { name: 'add' }), h('span', null, t('addColumn'))),
                   )
@@ -1585,7 +1676,7 @@ window.__ModuleLoader__.load({
       const size = props && props.size ? props.size : 20;
       return h('svg', {
         viewBox: '0 0 36 36', width: size, height: size,
-        className: 'kb-icon', 'aria-hidden': true,
+        className: 'kb-panel-icon kb-icon', 'aria-hidden': true,
       },
         h('rect', { x: 4, y: 7, width: 7, height: 22, rx: 2, fill: 'none', stroke: 'currentColor', strokeWidth: 2 }),
         h('rect', { x: 14.5, y: 7, width: 7, height: 15, rx: 2, fill: 'none', stroke: 'currentColor', strokeWidth: 2 }),
