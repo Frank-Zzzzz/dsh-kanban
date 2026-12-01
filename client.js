@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@frank-zzzzz/dsh-kanban',
+  id: '@local/kanban',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
         }
       } catch (_) {}
     }
-    const LOCALE_NS = '@frank-zzzzz/dsh-kanban';
+    const LOCALE_NS = '@local/kanban';
 
     const zh = {
       panel: '看板', title: '我的看板', dimension: '分组依据',
@@ -29,8 +29,7 @@ window.__ModuleLoader__.load({
       high: '高', medium: '中', low: '低',
       cardTitle: '标题', description: '描述', delete: '删除',
       edit: '编辑', emptyCol: '暂无卡片', noMatch: '无匹配卡片',
-      loading: '加载中…', untitled: '无标题卡片', ungrouped: '未分组',
-      hint: '拖动卡片，或选中卡片后按 Ctrl+方向键调整顺序与归属；拖动列标题调整列顺序。',
+      loading: '加载中…', untitled: '未命名记录', ungrouped: '未分组',
       confirmDelete: '确定删除这张卡片？', addProject: '项目名', add: '添加',
       search: '搜索卡片…', clearSearch: '清除搜索',
       owner: '相关人', due: '提交时间', note: '备注',
@@ -46,6 +45,9 @@ window.__ModuleLoader__.load({
       duplicate: '创建副本', insertAbove: '在上方插入卡片', insertBelow: '在下方插入卡片',
       removeCard: '删除卡片', createCard: '添加卡片', cancel: '取消', choose: '请选择', copySuffix: '副本', moveTo: '移动到', addHere: '在此列添加卡片', columnMenu: '列操作',
       deletedToast: '已删除卡片', back: '返回', addFromEmpty: '新建卡片',
+      composerHint: '回车创建 · Esc 取消 · 点别处存为「未命名记录」',
+      createdUntitled: '已创建「未命名记录」',
+      undoDone: '已撤销', redoDone: '已重做', redo: '重做', dropHere: '松手放到这里',
     };
     const en = {
       panel: 'Kanban', title: 'My board', dimension: 'Group by',
@@ -54,8 +56,7 @@ window.__ModuleLoader__.load({
       high: 'High', medium: 'Medium', low: 'Low',
       cardTitle: 'Title', description: 'Description', delete: 'Delete',
       edit: 'Edit', emptyCol: 'No cards', noMatch: 'No matching cards',
-      loading: 'Loading…', untitled: 'Untitled card', ungrouped: 'Ungrouped',
-      hint: 'Drag a card, or focus it and press Ctrl+arrows to reorder or regroup; drag a column header to reorder columns.',
+      loading: 'Loading…', untitled: 'Untitled record', ungrouped: 'Ungrouped',
       confirmDelete: 'Delete this card?', addProject: 'Project name', add: 'Add',
       search: 'Search cards…', clearSearch: 'Clear search',
       owner: 'Assignee', due: 'Due date', note: 'Note',
@@ -71,6 +72,9 @@ window.__ModuleLoader__.load({
       duplicate: 'Duplicate', insertAbove: 'Insert card above', insertBelow: 'Insert card below',
       removeCard: 'Delete card', createCard: 'Add card', cancel: 'Cancel', choose: 'Select…', copySuffix: 'copy', moveTo: 'Move to', addHere: 'Add card here', columnMenu: 'Column actions',
       deletedToast: 'Card deleted', back: 'Back', addFromEmpty: 'New card',
+      composerHint: 'Enter to create · Esc to cancel · clicking away saves as “Untitled record”',
+      createdUntitled: 'Created “Untitled record”',
+      undoDone: 'Undone', redoDone: 'Redone', redo: 'Redo', dropHere: 'Drop here',
     };
 
     let dict = zh;
@@ -235,7 +239,14 @@ window.__ModuleLoader__.load({
     function textOn(hex) {
       const n = parseInt(String(hex).slice(1), 16);
       const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-      return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.72 ? '#151515' : '#ffffff';
+      const lin = function (v) {
+        v = v / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      };
+      const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      const onWhite = 1.05 / (lum + 0.05);
+      const onInk = (lum + 0.05) / 0.0569;
+      return onInk >= onWhite ? '#151515' : '#ffffff';
     }
 
     const CSS = [
@@ -251,33 +262,35 @@ window.__ModuleLoader__.load({
       '.kb-board-more{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:13px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer;opacity:0;transition:opacity .12s}',
       '.kb-board-tab:hover .kb-board-more,.kb-board-tab.active .kb-board-more,.kb-board-more:focus-visible{opacity:1}',
       '.kb-board-more:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
-      '.kb-menu{position:fixed;z-index:40;min-width:172px;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 10px 28px rgba(0,0,0,.45)}',
-      '.kb-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:24px;padding:6px 10px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;font-family:inherit;text-align:left;cursor:pointer;white-space:nowrap}',
+      '.kb-menu{position:fixed;z-index:40;min-width:172px;max-height:calc(100vh - 16px);overflow:auto;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 10px 28px rgba(0,0,0,.45)}',
+      '.kb-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:6px 10px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;font-family:inherit;text-align:left;cursor:pointer;white-space:nowrap}',
       '.kb-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}',
       '.kb-menu-item.danger{color:#e05252}',
       '.kb-menu-item:disabled,.kb-icon-btn:disabled,.kb-col-act:disabled,.kb-board-more:disabled{opacity:.42;cursor:default;background:transparent}',
       '.kb-menu-item:disabled:hover,.kb-icon-btn:disabled:hover,.kb-col-act:disabled:hover,.kb-board-more:disabled:hover{background:transparent}',
       '.kb-menu-item:focus-visible,.kb-icon-btn:focus-visible,.kb-col-act:focus-visible,.kb-board-more:focus-visible,.kb-board-add:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
-      '.kb-menu-item .kb-icon{flex:none;opacity:.85}',
+      '.kb-menu-item .kb-icon{flex:none;color:var(--dsw-alias-label-secondary)}',
       '.kb-menu-sep{height:1px;margin:4px 6px;background:var(--dsw-alias-border-l1)}',
       '.kb-board-input{font-size:13px;font-weight:600;padding:4px 8px;border-radius:7px;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;width:130px}',
-      '.kb-board-add{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:14px;line-height:1;cursor:pointer;font-family:inherit}',
+      '.kb-board-add{flex:none;width:auto;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 8px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:12px;line-height:1;cursor:pointer;font-family:inherit;white-space:nowrap}',
       '.kb-board-add:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover)}',
       '.kb-search{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:4px 8px}',
       '.kb-search input{border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;width:150px;font-family:inherit}',
       '.kb-search input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
-      '.kb-search input::placeholder{color:var(--dsw-alias-label-dimmed)}',
-      '.kb-search .kb-icon{flex:none;color:var(--dsw-alias-label-dimmed)}',
+      '.kb-search input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.8}',
+      '.kb-search .kb-icon{flex:none;color:var(--dsw-alias-label-secondary)}',
       '.kb-toolbar{display:flex;align-items:center;gap:10px;padding:8px 18px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1)}',
       '.kb-tool{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dsw-alias-label-secondary);background:transparent;border:none;padding:4px 8px;border-radius:5px;font-family:inherit}',
       '.kb-tool:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.kb-toolbar-history{display:inline-flex;align-items:center;gap:4px;margin-left:auto}',
+      '.kb-toolbar-undo{width:28px;height:28px;border-radius:6px}',
       '.kb-saveerr{color:#e05252;font-size:12px}',
       '.kb-toast{position:absolute;right:18px;bottom:16px;z-index:35;display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 6px 20px rgba(0,0,0,.4);font-size:12px;color:var(--dsw-alias-label-primary)}',
       '.kb-toast-undo{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;font-size:12px}',
       '.kb-main{display:flex;flex:1;min-height:0;position:relative}',
       '.kb-board-wrap{flex:1;overflow:auto;padding:12px 18px 18px;min-width:0}',
-      '.kb-board{display:flex;gap:12px;align-items:flex-start;min-height:100%}',
-      '.kb-col{flex:0 0 258px;min-width:220px;display:flex;flex-direction:column;max-height:100%}',
+      '.kb-board{display:flex;gap:12px;align-items:stretch;min-height:100%}',
+      '.kb-col{flex:0 0 258px;min-width:220px;display:flex;flex-direction:column;height:100%;max-height:none;min-height:0}',
       '.kb-col.colbody-over .kb-col-body{outline:2px dashed color-mix(in srgb,var(--dsw-alias-brand-primary) 65%,transparent);outline-offset:-2px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1))}',
       '.kb-col.kb-col-dragging{opacity:.5}',
       '.kb-col.kb-col-dragging .kb-col-head{cursor:grabbing}',
@@ -285,11 +298,12 @@ window.__ModuleLoader__.load({
       '.kb-col.kb-col-ph{flex:0 0 14px;min-width:14px;min-height:120px;align-self:stretch;position:relative}',
       '.kb-col.kb-col-ph::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;border-radius:2px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 88%,transparent)}',
       '.kb-col-head{display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:grab;user-select:none;border-radius:6px 6px 0 0;background:var(--dsw-alias-bg-layer-1)}',
+      '.kb-col.colhead-over .kb-col-head{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1))}',
       '.kb-badge{display:inline-flex;align-items:center;max-width:170px;overflow:hidden;text-overflow:ellipsis;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}',
       '.kb-col-count{flex:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);white-space:nowrap;font-variant-numeric:tabular-nums}',
-      '.kb-col-acts{display:inline-flex;flex:none;margin-left:auto;gap:1px;opacity:0;transition:opacity .12s}',
+      '.kb-col-acts{display:inline-flex;flex:none;margin-left:auto;gap:2px;opacity:1;transition:opacity .12s}',
       '.kb-col-head:hover .kb-col-acts,.kb-col-acts:focus-within{opacity:1}',
-      '.kb-col-act{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-dimmed);font-size:12px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer}',
+      '.kb-col-act{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1;border-radius:4px;font-family:inherit;cursor:pointer}',
       '.kb-col-acts.has-more{opacity:1}',
       '.kb-col-head:not(:hover) .kb-col-acts.has-more:not(:focus-within) .kb-col-act:not([aria-haspopup]){opacity:0}',
       '.kb-col.kb-col-dragging .kb-col-acts.has-more{opacity:0}',
@@ -299,13 +313,13 @@ window.__ModuleLoader__.load({
       '.kb-col-ghost{flex:0 0 150px;min-width:150px}',
       '.kb-col-add{width:100%;padding:10px 8px;border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:8px;font-size:12px;font-family:inherit;cursor:pointer}',
       '.kb-col-add:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}',
-      '.kb-col-body{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--dsw-alias-bg-layer-1);border-radius:0 0 8px 8px;min-height:80px}',
-      '.kb-card{position:relative;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);border-radius:6px;padding:8px 10px;cursor:grab;box-shadow:0 1px 2px rgba(0,0,0,.12);transition:border-color .12s,box-shadow .12s,background .12s,opacity .12s;user-select:none}',
+      '.kb-col-body{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--dsw-alias-bg-layer-1);border-radius:0 0 8px 8px;min-height:120px}',
+      '.kb-card{position:relative;border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 30%,var(--dsw-alias-border-l2));background:var(--dsw-alias-bg-layer-2);border-radius:6px;padding:8px 10px;cursor:grab;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:border-color .12s,box-shadow .12s,background .12s,opacity .12s;user-select:none}',
       '.kb-card.kb-anchor{animation:kb-anchor 1.4s ease-out}',
       '@keyframes kb-anchor{0%{box-shadow:0 0 0 2px var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3)}100%{box-shadow:0 1px 2px rgba(0,0,0,.12);background:var(--dsw-alias-bg-layer-2)}}',
-      '.kb-card:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l1));box-shadow:0 2px 8px rgba(0,0,0,.18)}',
-      '.kb-card.selected{border-color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,var(--dsw-alias-bg-layer-2));box-shadow:0 0 0 1px var(--dsw-alias-brand-primary),0 2px 10px rgba(0,0,0,.22)}',
-      '.kb-card.selected:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,var(--dsw-alias-bg-layer-2))}',
+      '.kb-card:hover{border-color:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,var(--dsw-alias-border-l1));box-shadow:0 2px 8px rgba(0,0,0,.16)}',
+      '.kb-card.selected{border-color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,var(--dsw-alias-bg-layer-2));box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 60%,transparent),0 6px 16px rgba(0,0,0,.28)}',
+      '.kb-card.selected:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 20%,var(--dsw-alias-bg-layer-2));border-color:var(--dsw-alias-brand-primary)}',
       '.kb-card.selected .kb-card-title{color:var(--dsw-alias-label-primary);font-weight:600}',
       '.kb-card.kb-dragging{opacity:.4;cursor:grabbing;border-style:dashed}',
       '.kb-card.drag-over-top::before,.kb-card.drag-over-bottom::after{content:"";position:absolute;left:-1px;right:-1px;height:3px;border-radius:3px;background:var(--dsw-alias-brand-primary);box-shadow:0 0 6px color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent)}',
@@ -317,22 +331,22 @@ window.__ModuleLoader__.load({
       '.kb-card.kb-filtered{opacity:.55;border-style:dashed}',
       '.kb-card.kb-untitled:not(.selected) .kb-card-title{font-weight:550}',
       '.kb-card-foot{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}',
-      '.kb-chip{font-size:11px;padding:1px 6px;border-radius:10px;white-space:nowrap}',
-      '.kb-chip-plain{font-size:11px;padding:1px 6px;border-radius:10px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);white-space:nowrap}',
+      '.kb-chip{font-size:12px;font-weight:600;padding:1px 7px;border-radius:10px;white-space:nowrap}',
+      '.kb-chip-plain{font-size:11px;padding:1px 6px;border-radius:10px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);white-space:nowrap}',
       '.kb-card-desc{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:4px;word-break:break-word;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
-      '.kb-add{display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);border-color:color-mix(in srgb,var(--dsw-alias-label-primary) 35%,var(--dsw-alias-bg-layer-1));background:transparent;color:var(--dsw-alias-label-primary);border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;font-family:inherit;width:100%;justify-content:flex-start}',
-      '.kb-add:hover,.kb-add:focus-visible{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover)}',
-      '.kb-add-icon{display:grid;place-items:center;width:14px;height:14px;box-sizing:border-box;flex:none;border:1px solid currentColor;border-radius:50%;font-size:0}',
+      '.kb-add{display:flex;align-items:center;gap:8px;min-height:34px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:7px;padding:7px 10px;font-size:13px;cursor:pointer;font-family:inherit;width:100%;justify-content:flex-start;transition:background .12s,color .12s}',
+      '.kb-add:hover,.kb-add:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l1)}',
+      '.kb-add-icon{display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;flex:none;border:1px solid currentColor;border-radius:50%;font-size:0}',
       '.kb-add-icon::before,.kb-add-icon::after{content:"";grid-area:1/1;background:currentColor;border-radius:1px}',
       '.kb-add-icon::before{width:6px;height:2px}',
       '.kb-add-icon::after{width:2px;height:6px}',
-      '.kb-composer{display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--dsw-alias-brand-primary);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}',
-      '.kb-composer-input{width:100%;box-sizing:border-box;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.4;font-family:inherit;padding:2px;resize:none}',
-      '.kb-composer-input:focus{outline:none}',
-      '.kb-composer-input::placeholder{color:var(--dsw-alias-label-dimmed)}',
-      '.kb-composer-acts{display:flex;align-items:center;gap:6px}',
-      '.kb-composer-save{padding:5px 10px;font-size:12px}',
+      '.kb-composer{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border:1px solid var(--dsw-alias-brand-primary);border-radius:8px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent)}',
+      '.kb-composer-input{width:100%;box-sizing:border-box;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.4;font-family:inherit;padding:2px;resize:none;min-height:22px}',
+      '.kb-composer-input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:4px}',
+      '.kb-composer-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.8}',
+      '.kb-composer-hint{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.4}',
       '.kb-empty{font-size:12px;color:var(--dsw-alias-label-secondary);text-align:center;padding:14px 4px;opacity:.9}',
+      '.kb-empty-col{margin:auto;padding:8px 4px}',
       '.kb-empty-add{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:5px 11px;min-height:24px;font-size:12px}',
       '.kb-side{width:320px;flex:0 0 320px;max-width:45%;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow:auto;display:flex;flex-direction:column}',
       '.kb-side-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--dsw-alias-border-l1);position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);z-index:1}',
@@ -340,15 +354,16 @@ window.__ModuleLoader__.load({
       '.kb-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:24px;min-height:24px;background:transparent;border:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:15px;padding:4px 8px;border-radius:5px;font-family:inherit}',
       '.kb-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.kb-field{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
-      '.kb-field-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-dimmed)}',
-      '.kb-field-value{font-size:13px;color:var(--dsw-alias-label-primary);border:1px solid transparent;border-radius:5px;padding:5px 6px;min-height:32px;background:transparent;width:100%;box-sizing:border-box;font-family:inherit}',
-      '.kb-field-value:focus{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);outline:none}',
-      'textarea.kb-field-value{min-height:70px;resize:vertical}',
-      'select.kb-field-value{background:var(--dsw-alias-bg-base);cursor:pointer}',
-      '.kb-side-actions{display:flex;gap:8px;padding:14px;margin-top:auto}',
-      '.kb-side.overlay .kb-side-actions{flex-direction:column;align-items:flex-start}',
-      '.kb-side-delete{width:100%;box-sizing:border-box;border-top:1px solid var(--dsw-alias-border-l2);padding-top:10px;margin-top:4px}',
-      '.kb-btn{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;font-family:inherit}',
+      '.kb-field-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);font-weight:500}',
+      '.kb-field-value{font-size:13px;color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l2);border-radius:6px;padding:5px 7px;min-height:32px;background:var(--dsw-alias-bg-layer-2);width:100%;box-sizing:border-box;font-family:inherit}',
+      '.kb-field-value:hover{border-color:color-mix(in srgb,var(--dsw-alias-label-primary) 26%,var(--dsw-alias-border-l2))}',
+      '.kb-field-value:focus{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 20%,transparent)}',
+      'textarea.kb-field-value{min-height:76px;resize:vertical}',
+      'select.kb-field-value{background:var(--dsw-alias-bg-layer-2);cursor:pointer;min-height:34px}',
+      '.kb-side-head-acts{display:flex;align-items:center;gap:2px;margin-left:auto}',
+      '.kb-danger-icon{color:#e05252}',
+      '.kb-danger-icon:hover{background:rgba(224,82,82,.14);color:#f06b6b}',
+      '.kb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;font-family:inherit}',
       '.kb-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
       '.kb-btn-primary{background:var(--dsw-alias-button-primary-fill);border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}',
       '.kb-btn-primary:hover,.kb-btn-primary:focus-visible{background:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);border-color:color-mix(in srgb,var(--dsw-alias-button-primary-fill) 84%,#000);box-shadow:0 2px 10px rgba(0,0,0,.35)}',
@@ -359,7 +374,7 @@ window.__ModuleLoader__.load({
       '.kb-detail-title{font-size:17px;font-weight:600;line-height:1.35;color:var(--dsw-alias-label-primary);border:1px solid transparent;border-radius:5px;padding:5px 6px;min-height:36px;background:transparent;width:calc(100% - 16px);box-sizing:border-box;font-family:inherit;margin:0 8px;padding-left:12px}',
       '.kb-detail-title:hover{border-color:var(--dsw-alias-border-l2)}',
       '.kb-detail-title:focus{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);outline:none}',
-      '.kb-detail-meta{font-size:11px;color:var(--dsw-alias-label-dimmed);padding:6px 14px 0}',
+      '.kb-detail-meta{font-size:12px;color:var(--dsw-alias-label-secondary);padding:6px 14px 0}',
       '.kb-static{font-size:13px;color:var(--dsw-alias-label-secondary);padding:5px 6px;min-height:32px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}',
       '.kb-more{background:transparent;border:none;color:var(--dsw-alias-brand-primary);font-size:12px;cursor:pointer;padding:8px 14px;font-family:inherit;text-align:left}',
       '.kb-more-body{border-top:1px solid var(--dsw-alias-border-l1)}',
@@ -409,10 +424,11 @@ window.__ModuleLoader__.load({
       const [dragOver, setDragOver] = useState(null);
       const [localeTick, setLocaleTick] = useState(0);
       const [canUndo, setCanUndo] = useState(false);
+      const [canRedo, setCanRedo] = useState(false);
       const [saveError, setSaveError] = useState(false);
       const [anchor, setAnchor] = useState(null);
       const [newCardId, setNewCardId] = useState(null);
-      const [showMore, setShowMore] = useState(false);
+      const [showMore, setShowMore] = useState(true);
       const [narrow, setNarrow] = useState(false);
       const [colEdit, setColEdit] = useState(null);
       const [boardEdit, setBoardEdit] = useState(null);
@@ -422,10 +438,12 @@ window.__ModuleLoader__.load({
       const [draggingId, setDraggingId] = useState(null);
       const [draggingCol, setDraggingCol] = useState(null);
       const dragRef = useRef(null);
-      const undoRef = useRef(null);
+      const undoRef = useRef([]);
+      const redoRef = useRef([]);
       const rootRef = useRef(null);
       const panelIdRef = useRef('kb_' + Math.random().toString(36).slice(2, 10));
       const menuTriggerRef = useRef(null);
+      const composerDoneRef = useRef(false);
 
       useEffect(function () {
         setState(loadState());
@@ -437,8 +455,10 @@ window.__ModuleLoader__.load({
           if (!text) return;
           let incoming = null;
           try { incoming = normalize(JSON.parse(text)); } catch (_) { return; }
-          undoRef.current = null;
+          undoRef.current = [];
+          redoRef.current = [];
           setCanUndo(false);
+          setCanRedo(false);
           setToast(null);
           setMenu(null);
           setState(incoming);
@@ -535,22 +555,42 @@ window.__ModuleLoader__.load({
 
       function commit(next, recordUndo, keepToast) {
         if (!keepToast) setToast(null);
-        if (recordUndo !== false) { undoRef.current = state; setCanUndo(true); }
+        if (recordUndo !== false) {
+          undoRef.current = undoRef.current.concat([state]).slice(-20);
+          redoRef.current = [];
+          setCanUndo(true);
+          setCanRedo(false);
+        }
         setState(next);
         const ok = saveState(next);
         setSaveError(!ok);
         if (ok) broadcastSync(panelIdRef.current, JSON.stringify(next));
       }
-      function undo() {
-        if (!undoRef.current) return;
-        const prev = undoRef.current;
-        undoRef.current = null;
-        setCanUndo(false);
-        setToast(null);
-        setState(prev);
-        const ok = saveState(prev);
+      function applyHistory(next, toastText) {
+        setMenu(null);
+        setState(next);
+        const ok = saveState(next);
         setSaveError(!ok);
-        if (ok) broadcastSync(panelIdRef.current, JSON.stringify(prev));
+        if (ok) broadcastSync(panelIdRef.current, JSON.stringify(next));
+        if (toastText) setToast({ text: toastText, undoable: false });
+      }
+      function undo() {
+        if (!undoRef.current.length) return;
+        const prev = undoRef.current[undoRef.current.length - 1];
+        undoRef.current = undoRef.current.slice(0, -1);
+        redoRef.current = redoRef.current.concat([state]);
+        setCanUndo(undoRef.current.length > 0);
+        setCanRedo(true);
+        applyHistory(prev, t('undoDone'));
+      }
+      function redo() {
+        if (!redoRef.current.length) return;
+        const next = redoRef.current[redoRef.current.length - 1];
+        redoRef.current = redoRef.current.slice(0, -1);
+        undoRef.current = undoRef.current.concat([state]);
+        setCanUndo(true);
+        setCanRedo(redoRef.current.length > 0);
+        applyHistory(next, t('redoDone'));
       }
 
       const dim = state && Object.prototype.hasOwnProperty.call(DIMS, state.dimension) ? state.dimension : 'status';
@@ -606,30 +646,33 @@ window.__ModuleLoader__.load({
           const anchorId = selected.id;
           if (!String(selected.title || '').trim()) {
             commit(normalize(Object.assign({}, state, {
-              cards: state.cards.filter(function (c) { return c.id !== anchorId; }),
-              cardOrder: state.cardOrder.filter(function (id) { return id !== anchorId; }),
+              cards: state.cards.map(function (c) {
+                return c.id === anchorId ? Object.assign({}, c, { title: t('untitled') }) : c;
+              }),
             })), false);
-            setAnchor(null);
-          } else {
-            setAnchor({ id: anchorId, n: Date.now() });
           }
+          setAnchor({ id: anchorId, n: Date.now() });
         }
         setSelectedId(null);
         setShowMore(false);
         setNewCardId(null);
       }
       function openComposer(value, beforeId) {
+        composerDoneRef.current = false;
         setComposer({ value: value, text: '', beforeId: beforeId || null });
         setSelectedId(null);
         setShowMore(false);
       }
       function cancelComposer() {
+        composerDoneRef.current = true;
         setComposer(null);
       }
-      function commitComposer() {
-        if (!composer) return;
-        const title = String(composer.text || '').trim();
+      function commitComposer(autoCreate) {
+        if (!composer || composerDoneRef.current) return;
+        const raw = String(composer.text || '').trim();
+        const title = raw || (autoCreate ? t('untitled') : '');
         if (!title) return;
+        composerDoneRef.current = true;
         const clean = {
           id: uid(), boardId: board.id, title: title, description: '',
           status: dim === 'status' ? composer.value : colIds[0],
@@ -648,6 +691,7 @@ window.__ModuleLoader__.load({
         setComposer(null);
         setAnchor({ id: clean.id, n: Date.now() });
         setNewCardId(clean.id);
+        if (!raw) setToast({ text: t('createdUntitled'), undoable: false });
       }
       function siblingAfter(card) {
         const siblings = state.cardOrder.map(function (id) {
@@ -712,6 +756,11 @@ window.__ModuleLoader__.load({
           y: vh ? Math.max(8, Math.min(y || 0, vh - 240)) : (y || 0),
         });
       }
+      function menuAt(type, id, e) {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        openMenu(type, id, e.clientX || 0, e.clientY || 0);
+      }
       function closeMenu(restoreFocus) {
         const el = menuTriggerRef.current;
         menuTriggerRef.current = null;
@@ -742,7 +791,7 @@ window.__ModuleLoader__.load({
             { label: t('renameBoard'), icon: 'rename', run: function () { startBoardEdit(menu.id); } },
             { label: t('duplicate'), icon: 'duplicate', run: function () { duplicateBoard(menu.id); } },
           ];
-          if (boards.length > 1) items.push({ sep: true });
+          items.push({ sep: true });
           items.push({ label: t('deleteBoard'), icon: 'trash', danger: true, disabled: boards.length <= 1, run: function () { removeBoard(menu.id); } });
           return items;
         }
@@ -754,7 +803,7 @@ window.__ModuleLoader__.load({
             items.push({ sep: true }, { label: t('rename'), icon: 'rename', run: function () { startColumnEdit(menu.id); } });
           }
           if (colIds.indexOf(menu.id) >= 0 && columns.length > 1) {
-            items.push({ label: t('deleteColumn'), icon: 'trash', danger: true, run: function () { removeColumn(menu.id); } });
+            items.push({ sep: true }, { label: t('deleteColumn'), icon: 'trash', danger: true, run: function () { removeColumn(menu.id); } });
           }
           return items;
         }
@@ -1047,19 +1096,23 @@ window.__ModuleLoader__.load({
       }
       const undoFnRef = useRef(null);
       undoFnRef.current = undo;
+      const redoFnRef = useRef(null);
+      redoFnRef.current = redo;
       useEffect(function () {
         if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
         const onKey = function (e) {
-          if (!(e.ctrlKey || e.metaKey) || e.key !== 'z' && e.key !== 'Z') return;
+          if (!(e.ctrlKey || e.metaKey)) return;
+          const k = String(e.key || '').toLowerCase();
+          if (k !== 'z' && k !== 'y') return;
           const t = e.target;
           if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-          if (!canUndo) return;
           e.preventDefault();
-          undoFnRef.current();
+          if (k === 'y' || (k === 'z' && e.shiftKey)) redoFnRef.current();
+          else undoFnRef.current();
         };
         document.addEventListener('keydown', onKey);
         return function () { document.removeEventListener('keydown', onKey); };
-      }, [canUndo]);
+      }, [canUndo, canRedo]);
 
       function setDim(nextDim) {
         setComposer(null);
@@ -1091,39 +1144,36 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'kb-composer', key: 'composer' },
           h('input', {
             className: 'kb-composer-input', autoFocus: true, value: composer.text,
-            placeholder: t('cardTitle'), 'aria-label': t('cardTitle'),
+            placeholder: t('untitled'), 'aria-label': t('cardTitle'),
             onInput: function (e) { setComposer({ value: composer.value, text: e.target.value, beforeId: composer.beforeId }); },
+            onBlur: function () { commitComposer(true); },
             onKeyDown: function (e) {
               if (e.key === 'Enter') {
                 if (e.nativeEvent && e.nativeEvent.isComposing) return;
                 e.preventDefault();
                 e.stopPropagation();
-                commitComposer();
+                commitComposer(true);
                 return;
               }
               if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelComposer(); return; }
               e.stopPropagation();
             },
           }),
-          h('div', { className: 'kb-composer-acts' },
-            h('button', {
-              className: 'kb-btn kb-btn-primary kb-composer-save',
-              onClick: function (e) { e.stopPropagation(); commitComposer(); },
-            }, t('createCard')),
-            h('button', {
-              className: 'kb-icon-btn', title: t('cancel'), 'aria-label': t('cancel'),
-              onClick: function (e) { e.stopPropagation(); cancelComposer(); },
-            }, h(Icon, { name: 'close' })),
-          ),
+          h('div', { className: 'kb-composer-hint' }, t('composerHint')),
         );
       }
 
       if (!state) return h('div', { className: 'kb-root', role: 'status', 'aria-live': 'polite' }, h('style', null, CSS), h('div', null, t('loading')));
 
       const side = selected ? h('div', { className: 'kb-side' + (narrow ? ' overlay' : ''), role: 'region', 'aria-label': t('fields') },
-        h('div', { className: 'kb-side-head' },
+        h('div', { className: 'kb-side-head',
+          onContextMenu: function (e) { menuAt('card', selected.id, e); },
+        },
           h('span', { className: 'kb-side-title' }, t('fields')),
-          h('button', { className: 'kb-icon-btn', title: t('close'), 'aria-label': t('close'), onClick: closeEditor }, h(Icon, { name: 'close' })),
+          h('div', { className: 'kb-side-head-acts' },
+            h('button', { className: 'kb-icon-btn kb-danger-icon', title: t('removeCard'), 'aria-label': t('removeCard'), onClick: deleteSelected }, h(Icon, { name: 'trash' })),
+            h('button', { className: 'kb-icon-btn', title: t('close'), 'aria-label': t('close'), onClick: closeEditor }, h(Icon, { name: 'close' })),
+          ),
         ),
         h('input', {
           className: 'kb-detail-title', value: selected.title || '', placeholder: t('cardTitle'), 'aria-label': t('cardTitle'),
@@ -1143,13 +1193,6 @@ window.__ModuleLoader__.load({
           fieldRow(t('description'), h('textarea', { className: 'kb-field-value', value: selected.description || '', placeholder: t('description'), onChange: function (e) { updateSelected({ description: e.target.value }); } })),
           fieldRow(t('note'), h('textarea', { className: 'kb-field-value', value: selected.note || '', placeholder: t('note'), onChange: function (e) { updateSelected({ note: e.target.value }); } })),
         ) : null,
-        h('div', { className: 'kb-side-actions' },
-          !narrow ? h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, h(Icon, { name: 'trash' }), h('span', null, t('removeCard'))) : null,
-          h('button', { className: 'kb-btn', onClick: closeEditor }, t('close')),
-          narrow ? h('div', { className: 'kb-side-delete' },
-            h('button', { className: 'kb-btn kb-btn-danger', onClick: deleteSelected }, h(Icon, { name: 'trash' }), h('span', null, t('removeCard'))),
-          ) : null,
-        ),
       ) : null;
 
       const showNoMatch = query && !composer && !anyMatch();
@@ -1181,13 +1224,15 @@ window.__ModuleLoader__.load({
         })) : null,
         toast ? h('div', { className: 'kb-toast', role: 'status' },
           h('span', null, toast.text),
-          h('button', {
+          toast.undoable === false ? null : h('button', {
             className: 'kb-btn kb-toast-undo', title: t('undo'),
             onClick: function () { undo(); },
           }, h(Icon, { name: 'undo' }), h('span', null, t('undo'))),
         ) : null,
         h('div', { className: 'kb-top' },
-          h('div', { className: 'kb-boards', role: 'tablist', 'aria-label': t('title') },
+          h('div', { className: 'kb-boards', role: 'tablist', 'aria-label': t('title'),
+            onContextMenu: function (e) { menuAt('board', board.id, e); },
+          },
             boards.map(function (b, i) {
               const active = b.id === board.id;
               if (boardEdit && boardEdit.id === b.id) {
@@ -1248,10 +1293,10 @@ window.__ModuleLoader__.load({
                 }, h(Icon, { name: 'more' })) : null,
               );
             }),
-            h('button', { className: 'kb-board-add', title: t('addBoard'), 'aria-label': t('addBoard'), onClick: addBoard }, h(Icon, { name: 'add' })),
+            h('button', { className: 'kb-board-add', title: t('addBoard'), 'aria-label': t('addBoard'), onClick: addBoard }, h(Icon, { name: 'add' }), h('span', null, t('addBoard'))),
           ),
           h('div', { className: 'kb-search' },
-            h(SearchIcon, { size: 14 }),
+            h(SearchIcon, null),
             h('input', { value: query, placeholder: t('search'), 'aria-label': t('search'), onChange: function (e) { setQuery(e.target.value); } }),
             query ? h('button', { className: 'kb-icon-btn', title: t('clearSearch'), 'aria-label': t('clearSearch'), onClick: function () { setQuery(''); } }, h(Icon, { name: 'close' })) : null,
           ),
@@ -1260,13 +1305,32 @@ window.__ModuleLoader__.load({
           h('span', { className: 'kb-tool' }, t('dimension') + (dict === en ? ': ' : '：')),
           h('select', { className: 'kb-select', 'aria-label': t('dimension'), value: dim, onChange: function (e) { setDim(e.target.value); } },
             Object.keys(DIMS).map(function (d) { return h('option', { key: d, value: d }, t(DIMS[d].labelKey)); })),
-          canUndo ? h('button', { className: 'kb-btn', style: { marginLeft: '6px' }, title: t('undo') + ' (Ctrl+Z)', onClick: undo }, h(Icon, { name: 'undo' }), h('span', null, t('undo'))) : null,
           saveError ? h('span', { className: 'kb-saveerr', role: 'alert' }, t('saveError')) : null,
-          h('span', { className: 'kb-tool', style: { marginLeft: 'auto' } }, t('hint')),
+          h('div', { className: 'kb-toolbar-history' },
+            h('button', {
+              className: 'kb-icon-btn kb-toolbar-undo',
+              title: t('undo') + ' (Ctrl+Z)', 'aria-label': t('undo'),
+              disabled: !canUndo, onClick: undo,
+            }, h(Icon, { name: 'undo' })),
+            h('button', {
+              className: 'kb-icon-btn kb-toolbar-redo',
+              title: t('redo') + ' (Ctrl+Shift+Z)', 'aria-label': t('redo'),
+              disabled: !canRedo, onClick: redo,
+            }, h(Icon, { name: 'redo' })),
+          ),
         ),
         h('div', { className: 'kb-main' },
           h('div', {
               className: 'kb-board-wrap',
+              onContextMenu: function (e) { menuAt('board', board.id, e); },
+              onDragOver: function (e) {
+                allowDrop(e);
+                const el = e.currentTarget;
+                if (!el || !dragRef.current || dragRef.current.type !== 'card') return;
+                const r = el.getBoundingClientRect();
+                if (e.clientX > r.right - 64) el.scrollLeft += 18;
+                else if (e.clientX < r.left + 64) el.scrollLeft -= 18;
+              },
               onDragLeave: function (e) {
                 const to = e.relatedTarget;
                 if (to && e.currentTarget.contains(to)) return;
@@ -1321,6 +1385,13 @@ window.__ModuleLoader__.load({
                       draggable: !editing,
                       onDragStart: function (e) { if (editing) return; onColDragStart(e, value); },
                       onDragEnd: onDragEnd,
+                      onKeyDown: function (e) {
+                        if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const r = e.currentTarget.getBoundingClientRect();
+                        openMenu('column', value, r.left, r.bottom + 4);
+                      },
                       onDragOver: allowDrop,
                       onDrop: function (e) { onColDrop(e, value); },
                       onContextMenu: function (e) {
@@ -1379,7 +1450,15 @@ window.__ModuleLoader__.load({
                         )
                         : null,
                     ),
-                    h('div', { className: 'kb-col-body' },
+                    h('div', { className: 'kb-col-body',
+                      onContextMenu: function (e) {
+                        if (e.target && e.target.closest && e.target.closest('.kb-card')) return;
+                        menuAt('column', value, e);
+                      },
+                    },
+                      list.length === 0 && !hereAt(null)
+                        ? h('div', { className: 'kb-empty kb-empty-col' }, dragOver === 'colbody:' + value ? t('dropHere') : t('emptyCol'))
+                        : null,
                       list.map(function (card) {
                           const mark = dragOver === 'card:' + card.id + ':bottom' ? ' drag-over-bottom'
                             : (dragOver === 'card:' + card.id + ':top' ? ' drag-over-top' : '');
@@ -1437,7 +1516,7 @@ window.__ModuleLoader__.load({
                           return hereAt(card.id) ? [composerNode(), node] : node;
                         }),
                       hereAt(null) ? composerNode() : null,
-                      h('button', { className: 'kb-add', onClick: function () { openComposer(value); } },
+                      h('button', { className: 'kb-add', onClick: function () { if (composer && composer.value === value) return; openComposer(value); } },
                          h('span', { className: 'kb-add-icon', 'aria-hidden': 'true' }), t('add')),
                     ),
                   );
@@ -1456,7 +1535,9 @@ window.__ModuleLoader__.load({
                     : node;
                 }),
                 dim === 'status'
-                  ? h('div', { key: '__addcol', className: 'kb-col kb-col-ghost' },
+                  ? h('div', { key: '__addcol', className: 'kb-col kb-col-ghost',
+                    onContextMenu: function (e) { menuAt('board', board.id, e); },
+                  },
                     h('button', { className: 'kb-col-add', onClick: addColumn }, h(Icon, { name: 'add' }), h('span', null, t('addColumn'))),
                   )
                   : null,
@@ -1468,7 +1549,7 @@ window.__ModuleLoader__.load({
     }
 
     function SearchIcon(props) {
-      const size = props && props.size ? props.size : 14;
+      const size = props && props.size ? props.size : 16;
       return h('svg', {
         viewBox: '0 0 16 16', width: size, height: size,
         className: 'kb-icon', 'aria-hidden': true,
@@ -1480,8 +1561,8 @@ window.__ModuleLoader__.load({
 
     function Icon(props) {
       const name = props && props.name ? props.name : 'more';
-      const size = props && props.size ? props.size : 14;
-      const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' };
+      const size = props && props.size ? props.size : 16;
+      const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' };
       const shapes = {
         open: [h('rect', Object.assign({ key: 'r', x: 2.5, y: 3, width: 11, height: 10, rx: 1.5 }, S)), h('path', Object.assign({ key: 'p', d: 'M5.5 6.5h5M5.5 9.5h5' }, S))],
         duplicate: [h('rect', Object.assign({ key: 'a', x: 5.5, y: 5.5, width: 8, height: 8, rx: 1.5 }, S)), h('path', Object.assign({ key: 'b', d: 'M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5' }, S))],
@@ -1494,6 +1575,7 @@ window.__ModuleLoader__.load({
         more: [h('circle', Object.assign({ key: 'a', cx: 3.5, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' })), h('circle', Object.assign({ key: 'b', cx: 8, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' })), h('circle', Object.assign({ key: 'c', cx: 12.5, cy: 8, r: 1, fill: 'currentColor', stroke: 'none' }))],
         back: [h('path', Object.assign({ key: 'a', d: 'M7 3 2.5 8 7 13M2.5 8H13' }, S))],
         undo: [h('path', Object.assign({ key: 'a', d: 'M3 7a5.2 5.2 0 1 1 .7 4.3' }, S)), h('path', Object.assign({ key: 'b', d: 'M3 3.5V7h3.5' }, S))],
+        redo: [h('path', Object.assign({ key: 'a', d: 'M13 7a5.2 5.2 0 1 0-.7 4.3' }, S)), h('path', Object.assign({ key: 'b', d: 'M13 3.5V7h-3.5' }, S))],
         close: [h('path', Object.assign({ key: 'a', d: 'M4 4l8 8M12 4l-8 8' }, S))],
       };
       return h('svg', { viewBox: '0 0 16 16', width: size, height: size, className: 'kb-icon', 'aria-hidden': true }, shapes[name] || shapes.more);
